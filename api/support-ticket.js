@@ -3,10 +3,18 @@
 const { createClient } = require('@supabase/supabase-js');
 const nodemailer = require('nodemailer');
 
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || ''
-);
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
+// Solo la clave service_role puede escribir tickets. Nunca usar la anon key.
+const supabase = (SUPABASE_URL && SERVICE_KEY) ? createClient(SUPABASE_URL, SERVICE_KEY) : null;
+
+function cleanText(value, maxLen) {
+  return String(value == null ? '' : value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -99,6 +107,7 @@ const ALLOWED_SUPPORT_ORIGINS = new Set([
   'https://www.portalpilot.hn',
   'https://portalpilot.js.org',
   ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',').map(s => s.trim()).filter(Boolean) : []),
+  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()).filter(Boolean) : []),
 ]);
 const _supportRateMap = new Map();
 function isSupportRateLimited(ip) {
@@ -127,6 +136,8 @@ module.exports = async function handler(req, res) {
   }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'OPTIONS') {
     if (origin && !ALLOWED_SUPPORT_ORIGINS.has(origin) && !isLocalOrigin) {
@@ -148,13 +159,19 @@ module.exports = async function handler(req, res) {
     return res.status(429).json({ error: 'Demasiados tickets enviados. Intenta de nuevo en unos minutos.' });
   }
 
-  const { name, email, company, plan, category, priority, message } = req.body || {};
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Cuerpo de solicitud inválido.' });
+  }
+  const { name, email, company, plan, category, priority, message } = req.body;
 
-  /* Validate required fields */
-  if (!name || !email || !category || !message) {
+  /* Validate required fields and types */
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof category !== 'string' || typeof message !== 'string' || !name.trim() || !email.trim() || !category.trim() || !message.trim()) {
     return res.status(400).json({
       error: 'Campos requeridos: name, email, category, message'
     });
+  }
+  if (message.length > 5000 || name.length > 200 || email.length > 200) {
+    return res.status(400).json({ error: 'Uno de los campos excede el tamaño permitido.' });
   }
 
   /* Basic email validation */
@@ -163,21 +180,21 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Email inválido' });
   }
 
-  /* Sanitize */
+  /* Sanitize: quita controles/CRLF y escapa HTML */
   const ticket = {
-    nombre: escapeHtml(name).slice(0, 200),
-    email: escapeHtml(email).slice(0, 200),
-    empresa: escapeHtml(company || '').slice(0, 200),
-    plan: escapeHtml(plan || 'none').slice(0, 50),
-    categoria: escapeHtml(category).slice(0, 50),
-    prioridad: escapeHtml(priority || 'normal').slice(0, 20),
-    mensaje: escapeHtml(message).slice(0, 5000),
+    nombre: escapeHtml(cleanText(name, 200)),
+    email: escapeHtml(cleanText(email, 200).toLowerCase()),
+    empresa: escapeHtml(cleanText(company || '', 200)),
+    plan: escapeHtml(cleanText(plan || 'none', 50)),
+    categoria: escapeHtml(cleanText(category, 50)),
+    prioridad: escapeHtml(cleanText(priority || 'normal', 20)),
+    mensaje: escapeHtml(String(message).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, 5000).trim()),
     estado: 'open',
     created_at: new Date().toISOString()
   };
 
   try {
-    if (!process.env.SUPABASE_URL || !(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY)) {
+    if (!supabase) {
       return res.status(503).json({ error: 'El servicio de soporte no está configurado.' });
     }
 
@@ -207,7 +224,7 @@ module.exports = async function handler(req, res) {
     });
 
   } catch (err) {
-    console.error('Support ticket error:', err);
+    console.error('Support ticket error:', err && err.message ? err.message : err);
     return res.status(500).json({
       error: 'Error al procesar el ticket. Intenta de nuevo o contacta a portalpilot.hn@gmail.com'
     });

@@ -283,6 +283,9 @@ if (!JWT_SECRET && (IS_SERVERLESS || process.env.NODE_ENV === 'production')) {
   throw new Error('JWT_SECRET debe configurarse en el entorno de producción.');
 }
 const localJwtSecret = JWT_SECRET || crypto.randomBytes(48).toString('hex');
+if ((IS_SERVERLESS || process.env.NODE_ENV === 'production') && !process.env.INTEGRATION_ENCRYPTION_KEY) {
+  console.warn('[SEGURIDAD] INTEGRATION_ENCRYPTION_KEY no está definida en producción; se usará una clave derivada de JWT_SECRET. Configúrala en Vercel.');
+}
 
 // ─── COOKIE DE SESIÓN (protección server-side de pp/ y empresa/) ───
 const SESSION_COOKIE = 'pp_session';
@@ -1342,7 +1345,50 @@ function getTotpCode(secret, offset = 0) {
   return String(number % 1000000).padStart(6, '0');
 }
 
+// Cifrado en reposo para secretos sensibles (TOTP 2FA) con AES-256-GCM.
+// Formato: "enc:v1:<base64(iv12|tag16|ciphertext)>". Los valores antiguos en
+// texto plano se siguen leyendo para no romper cuentas existentes.
+function deriveSensitiveKey(raw) {
+  return crypto.createHash('sha256').update('pp:sensitive:v1:' + String(raw)).digest();
+}
+
+function getSensitiveKey() {
+  return deriveSensitiveKey(process.env.INTEGRATION_ENCRYPTION_KEY || process.env.JWT_SECRET || localJwtSecret);
+}
+
+function encryptSensitive(plainText) {
+  if (plainText == null || plainText === '') return plainText;
+  const text = String(plainText);
+  if (text.startsWith('enc:v1:')) return text;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getSensitiveKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  return 'enc:v1:' + Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
+}
+
+function decryptSensitive(value) {
+  if (typeof value !== 'string' || !value.startsWith('enc:v1:')) return value;
+  const buf = Buffer.from(value.slice('enc:v1:'.length), 'base64');
+  const iv = buf.slice(0, 12);
+  const authTag = buf.slice(12, 28);
+  const encrypted = buf.slice(28);
+  const keys = [getSensitiveKey()];
+  const fallbackKey = deriveSensitiveKey(process.env.JWT_SECRET || localJwtSecret);
+  if (!keys[0].equals(fallbackKey)) keys.push(fallbackKey);
+  for (const key of keys) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    } catch (e) { /* probar siguiente clave */ }
+  }
+  console.warn('[SEGURIDAD] No se pudo descifrar un secreto almacenado.');
+  return '';
+}
+
 function verifyTotp(secret, code, ventana = 1) {
+  secret = decryptSensitive(secret);
+  if (!secret) return false;
   const candidate = String(code || '').trim();
   const offsets = [];
   for (let i = -ventana; i <= ventana; i++) offsets.push(i);
@@ -2848,6 +2894,9 @@ app.post('/api/registro', registroLimiter, async (req, res) => {
     if (String(password).length < 8) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
     }
+    if (String(password).length > 200) {
+      return res.status(400).json({ error: 'La contraseña es demasiado larga.' });
+    }
 
     const emailNorm = String(email).trim().toLowerCase();
     // Si el cliente aporta emailVerifiedToken (flujo registrov2), validamos su firma
@@ -2910,7 +2959,7 @@ app.post('/api/registro', registroLimiter, async (req, res) => {
         const codigosRespaldo = Array.isArray(dosFaBackupCodes) ? dosFaBackupCodes.filter(Boolean).map(hashBackupCode) : [];
         campos2fa = {
           two_factor_enabled: true,
-          two_factor_secret: secreto,
+          two_factor_secret: encryptSensitive(secreto),
           two_factor_confirmed_at: new Date().toISOString(),
           two_factor_backup_codes: codigosRespaldo
         };
@@ -3236,6 +3285,9 @@ app.post('/api/login', loginLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Por favor, proporciona email y contraseña.' });
     }
 
+    if (String(password).length > 200) {
+      return res.status(400).json({ error: 'Por favor, proporciona email y contraseña.' });
+    }
     const emailNorm = String(email).trim().toLowerCase();
 
     let userRow = null;
@@ -3478,7 +3530,7 @@ app.post('/api/login/2fa/setup', loginLimiter, async (req, res) => {
     if (error || !user) return res.status(404).json({ error: 'Usuario no encontrado.' });
     if (user.two_factor_enabled) return res.status(409).json({ error: '2FA ya está activado.' });
     const secret = createBase32Secret();
-    await supabase.from('usuarios').update({ two_factor_secret: secret, two_factor_confirmed_at: null }).eq('id', user.id);
+    await supabase.from('usuarios').update({ two_factor_secret: encryptSensitive(secret), two_factor_confirmed_at: null }).eq('id', user.id);
     const label = encodeURIComponent(`Portal Pilot:${user.email}`);
     return res.json({ secret, otpauthUri: `otpauth://totp/${label}?secret=${secret}&issuer=Portal%20Pilot&algorithm=SHA1&digits=6&period=30` });
   } catch (error) {
@@ -3569,7 +3621,7 @@ app.post('/api/security/2fa/setup', authenticate, async (req, res) => {
     if (error || !user) return res.status(404).json({ error: 'Usuario no encontrado.' });
     if (user.two_factor_enabled) return res.status(409).json({ error: '2FA ya está activado.' });
     const secret = createBase32Secret();
-    await supabase.from('usuarios').update({ two_factor_secret: secret, two_factor_confirmed_at: null }).eq('id', user.id);
+    await supabase.from('usuarios').update({ two_factor_secret: encryptSensitive(secret), two_factor_confirmed_at: null }).eq('id', user.id);
     const label = encodeURIComponent(`Portal Pilot:${user.email}`);
     return res.json({ secret, otpauthUri: `otpauth://totp/${label}?secret=${secret}&issuer=Portal%20Pilot&algorithm=SHA1&digits=6&period=30` });
   } catch (error) {
@@ -4744,6 +4796,9 @@ app.delete('/api/tenants/:id', authenticate, async (req, res) => {
 
 app.get('/api/debug/tenants/:id', authenticate, async (req, res) => {
   try {
+    if (IS_SERVERLESS || process.env.NODE_ENV === 'production') {
+      return res.status(404).json({ error: 'No encontrado' });
+    }
     // DEBUG: solo ROOT puede inspeccionar tenants de terceros (evita fuga cross-tenant).
     if (!isRootUser(req)) {
       return res.status(403).json({ error: 'No autorizado' });
@@ -4882,6 +4937,9 @@ app.post('/api/recuperacion/verificar', recoveryLimiter, async (req, res) => {
     }
     if (String(newPassword).length < 8) {
       return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+    }
+    if (String(newPassword).length > 200) {
+      return res.status(400).json({ error: 'La nueva contraseña es demasiado larga.' });
     }
 
     const emailNorm = String(email).trim().toLowerCase();

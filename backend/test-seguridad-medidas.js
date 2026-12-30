@@ -183,6 +183,23 @@ test('RLS: existe migración integral con FORCE RLS y revocación de privilegios
   assert.match(mig, /security_invoker = true/);
 });
 
+test('cifrado en reposo de secretos 2FA y endurecimiento de serverless', () => {
+  const server = read('backend/server.js');
+  assert.match(server, /function encryptSensitive\(/);
+  assert.match(server, /function decryptSensitive\(/);
+  assert.match(server, /two_factor_secret: encryptSensitive\(secreto\)/);
+  assert.equal((server.match(/two_factor_secret: encryptSensitive\(secret\)/g) || []).length, 2);
+  assert.match(server, /decryptSensitive\(secret\)/);
+  assert.match(server, /app\.get\('\/api\/debug\/tenants\/:id', authenticate[\s\S]{0,160}status\(404\)/);
+  const support = read('api/support-ticket.js');
+  assert.ok(!support.includes('SUPABASE_ANON_KEY'), 'soporte no debe usar anon key');
+  assert.match(support, /ALLOWED_ORIGINS/);
+  assert.match(support, /cleanText\(/);
+  const ping = read('api/ping-search-engines.js');
+  assert.ok(!ping.includes('req.query.secret'), 'PING_SECRET no debe ir en la URL');
+  assert.match(ping, /timingSafeEqual/);
+});
+
 test('.env.example documenta secretos y no contiene credenciales reales', () => {
   const env = read('.env.example');
   for (const k of ['JWT_SECRET', 'SESSION_TTL', 'BILLING_WEBHOOK_SECRET', 'INTEGRATION_ENCRYPTION_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ALLOWED_ORIGINS']) {

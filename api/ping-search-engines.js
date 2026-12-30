@@ -149,7 +149,13 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const provided = req.headers['x-ping-secret'] || (req.body && req.body.secret) || (req.query && req.query.secret);
+  // Solo cabecera o cuerpo: nunca en la URL (los query strings quedan en logs).
+  const provided = String(req.headers['x-ping-secret'] || (req.body && typeof req.body === 'object' ? req.body.secret : '') || '');
+  const safeEqual = (a, b) => {
+    const ba = Buffer.from(String(a));
+    const bb = Buffer.from(String(b));
+    return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+  };
 
   /* Protección obligatoria: siempre debe presentarse la clave correcta.
      Si no hay PING_SECRET configurado, se deniega (salvo desarrollo local). */
@@ -157,7 +163,7 @@ module.exports = async function handler(req, res) {
     if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
       return res.status(503).json({ error: 'Endpoint no configurado.' });
     }
-  } else if (provided !== SECRET_KEY) {
+  } else if (!safeEqual(provided, SECRET_KEY)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
@@ -182,7 +188,7 @@ module.exports = async function handler(req, res) {
     });
 
   } catch (err) {
-    console.error('[ping-search-engines] Error:', err);
-    return res.status(500).json({ error: err.message });
+    console.error('[ping-search-engines] Error:', err && err.message ? err.message : err);
+    return res.status(500).json({ error: 'Error interno al ejecutar el ping.' });
   }
 };
