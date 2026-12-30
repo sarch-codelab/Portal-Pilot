@@ -64,7 +64,7 @@ function debugUserInfo() {
     userRole,
     userName,
     empresaCodigo,
-    isRootUser: !empresaCodigo || empresaCodigo.toUpperCase() === 'ROOT'
+    isRootUser: ['root', 'root pp', 'superadmin', 'super admin'].includes(String(userRole || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' '))
   });
 }
 
@@ -218,16 +218,24 @@ async function deleteTenant(id, name) {
 // Avatar del tenant: muestra el logo real si existe y, si la imagen falla o no
 // hay logo, cae a las iniciales. Antes solo pintaba iniciales, por eso el logo
 // subido en el registro nunca aparecia en /pp/tenants.
+// Escapa texto para HTML y atributos (previene XSS almacenado desde nombres de
+// empresa, dominios o correos creados por cuentas públicas).
+function escHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function tenantAvatarHtml(t, extraClass) {
   const iniciales = String(t.name || t.codigo || '?')
     .split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
   const logo = safeImgUrl(t.logo_url);
   const clase = 'tenant-avatar' + (extraClass ? ' ' + extraClass : '');
-  if (!logo) return `<div class="${clase}">${iniciales}</div>`;
-  return `<div class="${clase} tenant-avatar-img">
-    <img src="${logo}" alt="${t.name || 'Logo'}" loading="lazy"
+  if (!logo) return `<div class="${escHtml(clase)}">${escHtml(iniciales)}</div>`;
+  return `<div class="${escHtml(clase)} tenant-avatar-img">
+    <img src="${escHtml(logo)}" alt="${escHtml(t.name || 'Logo')}" loading="lazy"
          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-    <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">${iniciales}</span>
+    <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">${escHtml(iniciales)}</span>
   </div>`;
 }
 
@@ -263,27 +271,31 @@ function renderTenants(data = filteredTenants) {
     row.onclick = (e) => {
       if (!e.target.closest('.tenant-actions')) openDetailPanel(t);
     };
+    const plan = String(t.plan || 'starter');
+    const status = String(t.status || 'pending');
+    const tenantKey = encodeURIComponent(String(t.codigo || t.id || ''));
+    const idJs = escHtml(JSON.stringify(String(t.id || '')));
     row.innerHTML = `
       <td>
         <div class="tenant-info">
           ${tenantAvatarHtml(t)}
           <div>
-            <div class="tenant-name">${t.name}</div>
-            <div class="tenant-id">${t.domain}</div>
+            <div class="tenant-name">${escHtml(t.name)}</div>
+            <div class="tenant-id">${escHtml(t.domain)}</div>
           </div>
         </div>
       </td>
-      <td><span class="plan-badge ${t.plan}">${t.plan.charAt(0).toUpperCase() + t.plan.slice(1)}</span></td>
-      <td><span class="status-badge ${t.status}"><span class="status-dot"></span>${t.status.charAt(0).toUpperCase() + t.status.slice(1)}</span></td>
-      <td>${t.users}</td>
-      <td>${new Date(t.registered).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+      <td><span class="plan-badge ${escHtml(plan)}">${escHtml(plan.charAt(0).toUpperCase() + plan.slice(1))}</span></td>
+      <td><span class="status-badge ${escHtml(status)}"><span class="status-dot"></span>${escHtml(status.charAt(0).toUpperCase() + status.slice(1))}</span></td>
+      <td>${escHtml(t.users)}</td>
+      <td>${escHtml(new Date(t.registered).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }))}</td>
       <td>
         <div class="tenant-actions">
-          <button class="action-icon-btn" title="Ver detalle" onclick="event.stopPropagation();window.location.href='tenant_detail.html?id=' + encodeURIComponent('${t.codigo || t.id}')"><i class="fas fa-eye"></i></button>
-          <button class="action-icon-btn" title="Cambiar plan" onclick="event.stopPropagation();showChangePlan('${t.id}')"><i class="fas fa-exchange-alt"></i></button>
-          <button class="action-icon-btn ${t.status === 'active' ? 'warning' : 'green'}" title="${t.status === 'active' ? 'Desactivar' : 'Activar'} Tenant" onclick="event.stopPropagation();toggleTenantStatus('${t.id}')"><i class="fas ${t.status === 'active' ? 'fa-ban' : 'fa-check-circle'}"></i></button>
-          <button class="action-icon-btn danger" title="Eliminar Tenant" onclick="event.stopPropagation();confirmAction('Eliminar Tenant','¿Eliminar ${t.name} y todos los usuarios relacionados? Esta acción no se puede deshacer.',()=>deleteTenant('${t.id}','${t.name}'))"><i class="fas fa-trash-alt"></i></button>
-          <button class="action-icon-btn" title="Ver Detalle Completo" onclick="event.stopPropagation();window.location.href='tenant_detail.html?id=' + encodeURIComponent('${t.codigo || t.id}')"><i class="fas fa-external-link-alt"></i></button>
+          <button class="action-icon-btn" title="Ver detalle" onclick="event.stopPropagation();window.location.href='tenant_detail.html?id=${tenantKey}'"><i class="fas fa-eye"></i></button>
+          <button class="action-icon-btn" title="Cambiar plan" onclick="event.stopPropagation();showChangePlan(${idJs})"><i class="fas fa-exchange-alt"></i></button>
+          <button class="action-icon-btn ${status === 'active' ? 'warning' : 'green'}" title="${status === 'active' ? 'Desactivar' : 'Activar'} Tenant" onclick="event.stopPropagation();toggleTenantStatus(${idJs})"><i class="fas ${status === 'active' ? 'fa-ban' : 'fa-check-circle'}"></i></button>
+          <button class="action-icon-btn danger" title="Eliminar Tenant" onclick="event.stopPropagation();confirmDeleteTenant(${idJs})"><i class="fas fa-trash-alt"></i></button>
+          <button class="action-icon-btn" title="Ver Detalle Completo" onclick="event.stopPropagation();window.location.href='tenant_detail.html?id=${tenantKey}'"><i class="fas fa-external-link-alt"></i></button>
         </div>
       </td>`;
     tbody.appendChild(row);
@@ -576,6 +588,16 @@ function toggleStatus(id, currentStatus) {
     .catch(e => showToast('Error', e.message, 'error'));
 }
 
+function confirmDeleteTenant(id) {
+  const t = tenants.find(x => x.id === id);
+  if (!t) return;
+  confirmAction(
+    'Eliminar Tenant',
+    `¿Eliminar ${t.name} y todos los usuarios relacionados? Esta acción no se puede deshacer.`,
+    () => deleteTenant(id, t.name)
+  );
+}
+
 function toggleTenantStatus(id) {
   const t = tenants.find(x => x.id === id);
   if (!t) return;
@@ -670,14 +692,15 @@ async function openDetailPanel(tenant) {
   const shownUsers = tenantUsers.slice(0, 5);
   const userItems = shownUsers.length > 0 ? shownUsers.map(u => {
     const initials = `${(u.nombre || 'U')[0]}${(u.apellido || 'X')[0]}`.toUpperCase();
+    const rol = String(u.rol || 'viewer');
     return `
       <div class="user-item">
-        <div class="user-avatar">${initials}</div>
+        <div class="user-avatar">${escHtml(initials)}</div>
         <div class="user-info">
-          <div class="user-name">${u.nombre} ${u.apellido}</div>
-          <div class="user-email">${u.email}</div>
+          <div class="user-name">${escHtml(u.nombre)} ${escHtml(u.apellido)}</div>
+          <div class="user-email">${escHtml(u.email)}</div>
         </div>
-        <span class="user-role">${(u.rol || 'viewer').charAt(0).toUpperCase() + (u.rol || 'viewer').slice(1)}</span>
+        <span class="user-role">${escHtml(rol.charAt(0).toUpperCase() + rol.slice(1))}</span>
       </div>`;
   }).join('') : '<div class="empty-state"><p>No se encontraron usuarios registrados para este tenant.</p></div>';
 
@@ -688,25 +711,28 @@ async function openDetailPanel(tenant) {
   const fmtLempira = n => `L ${Number(n || 0).toLocaleString('es', { maximumFractionDigits: 2 })}`;
   const logsItems = (tenantActivity && tenantActivity.length > 0)
     ? tenantActivity.slice(0, 4).map(e => `
-        <div class="log-item"><span class="log-action">${e.titulo}</span><span class="log-time">${(e.detalle || 'Reciente').replace(/\s·.*$/, '')}</span></div>`).join('')
+        <div class="log-item"><span class="log-action">${escHtml(e.titulo)}</span><span class="log-time">${escHtml(String(e.detalle || 'Reciente').replace(/\s·.*$/, ''))}</span></div>`).join('')
     : '<div class="log-item"><span class="log-action">Sin actividad registrada todavía.</span><span class="log-time">—</span></div>';
 
+  const planT = String(tenant.plan || 'starter');
+  const statusT = String(tenant.status || 'pending');
+  const tenantIdJs = escHtml(JSON.stringify(String(tenant.id || '')));
   const content = document.getElementById('detailContent');
   content.innerHTML = `
     <div class="tenant-detail-header">
       ${tenantAvatarHtml(tenant, 'tenant-detail-avatar')}
       <div class="tenant-detail-info">
-        <div class="name">${tenant.name}</div>
-        <div class="id">${tenant.id} · ${tenant.domain}</div>
-        <span class="plan-badge ${tenant.plan}">${tenant.plan.charAt(0).toUpperCase() + tenant.plan.slice(1)}</span>
-        <span class="status-badge ${tenant.status}" style="margin-left:8px;"><span class="status-dot"></span>${tenant.status.charAt(0).toUpperCase() + tenant.status.slice(1)}</span>
+        <div class="name">${escHtml(tenant.name)}</div>
+        <div class="id">${escHtml(tenant.id)} · ${escHtml(tenant.domain)}</div>
+        <span class="plan-badge ${escHtml(planT)}">${escHtml(planT.charAt(0).toUpperCase() + planT.slice(1))}</span>
+        <span class="status-badge ${escHtml(statusT)}" style="margin-left:8px;"><span class="status-dot"></span>${escHtml(statusT.charAt(0).toUpperCase() + statusT.slice(1))}</span>
       </div>
     </div>
     <div class="detail-stats">
-      <div class="detail-stat"><div class="detail-stat-value">${tenantUsers.length}</div><div class="detail-stat-label">Usuarios Activos</div></div>
-      <div class="detail-stat"><div class="detail-stat-value">${fmtLempira(stats.ingresoMes || 0)}</div><div class="detail-stat-label">Ingresos del Mes</div></div>
-      <div class="detail-stat"><div class="detail-stat-value">${stats.facturasCount != null ? stats.facturasCount : '—'}</div><div class="detail-stat-label">Facturas Emitidas</div></div>
-      <div class="detail-stat"><div class="detail-stat-value">${stats.usuariosActivosHoy != null ? stats.usuariosActivosHoy : '70%'}</div><div class="detail-stat-label">Activos Hoy</div></div>
+      <div class="detail-stat"><div class="detail-stat-value">${escHtml(tenantUsers.length)}</div><div class="detail-stat-label">Usuarios Activos</div></div>
+      <div class="detail-stat"><div class="detail-stat-value">${escHtml(fmtLempira(stats.ingresoMes || 0))}</div><div class="detail-stat-label">Ingresos del Mes</div></div>
+      <div class="detail-stat"><div class="detail-stat-value">${stats.facturasCount != null ? escHtml(stats.facturasCount) : '—'}</div><div class="detail-stat-label">Facturas Emitidas</div></div>
+      <div class="detail-stat"><div class="detail-stat-value">${stats.usuariosActivosHoy != null ? escHtml(stats.usuariosActivosHoy) : '70%'}</div><div class="detail-stat-label">Activos Hoy</div></div>
     </div>
     <div class="detail-section">
       <div class="detail-section-title"><i class="fas fa-users"></i> Usuarios del Tenant</div>
@@ -719,7 +745,7 @@ async function openDetailPanel(tenant) {
       </div>
     </div>
     <div style="display:flex;gap:12px;margin-top:24px;">
-      <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;" onclick="exportTenantLogs('${tenant.id}')"><i class="fas fa-file-export"></i> Exportar Logs</button>
+      <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;" onclick="exportTenantLogs(${tenantIdJs})"><i class="fas fa-file-export"></i> Exportar Logs</button>
       <button class="btn btn-outline btn-sm" style="flex:1;justify-content:center;" onclick="contactSupport()"><i class="fas fa-headset"></i> Contactar Soporte</button>
       <button class="btn btn-acc btn-sm" style="flex:1;justify-content:center;" onclick="window.location.href='tenant_detail.html?id=${encodeURIComponent(tenantKey)}'"><i class="fas fa-arrow-right"></i> Ver Detalle Completo</button>
     </div>`;

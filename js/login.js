@@ -10,14 +10,11 @@ function isGlobalPortalRole(role) {
   return ['root', 'root pp', 'superadmin', 'super admin'].includes(normalized);
 }
 
-// Destino tras login: la pertenencia al panel /pp la decide el servidor.
-// `empresa_codigo === 'ROOT'` es la fuente de verdad; la lista de roles globales
-// se conserva como refuerzo para cuentas historicas. Un Owner de tenant nunca
-// debe caer en /pp aunque su `rol` diga "owner"/"admin".
+// Destino tras login: solo un rol global (root / root pp / superadmin) entra
+// al panel /pp. Pertenecer al tenant 'ROOT' no da permisos; un usuario con rol
+// "admin" en ese tenant va al panel de empresa, igual que el guard del servidor.
 function resolvePostLoginTarget(user) {
-  const empresa = String((user && user.empresa_codigo) || '').trim().toUpperCase();
-  if (empresa === 'ROOT') return 'pp/dashboard.html';
-  if (!empresa && isGlobalPortalRole(user && user.rol)) return 'pp/dashboard.html';
+  if (isGlobalPortalRole(user && user.rol)) return 'pp/dashboard.html';
   return 'empresa/dashboard.html';
 }
 

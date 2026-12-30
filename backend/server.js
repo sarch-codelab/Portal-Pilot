@@ -1866,7 +1866,7 @@ async function enviarCorreoPortalPilot(emailDestinatario, asunto, titulo, subtit
 // cobranza, alertas, consumo_planes, planes, provisionar, integraciones,
 // seguridad, consumo_ia, incidentes, kyc, finanzas, comunicados, reglas,
 // stream y respaldos.
-if (adminPortal) app.use('/api/admin', authenticate, adminPortal);
+if (adminPortal) app.use('/api/admin', authenticate, requireRoot, adminPortal);
 
 // ── Campañas de email (ROOT) + tracking público ──
 // admin: /api/admin/campanas/* · público: /api/public/campana/*
@@ -11309,7 +11309,9 @@ app.get('/api/empresa/profile', authenticate, requireTenantAdmin, async (req, re
 app.put('/api/empresa/profile', authenticate, requireTenantAdmin, (req, res) => {
   const targetId = encodeURIComponent(normalizeTenantCode(getTenantCode(req)));
   req.url = `/api/tenants/${targetId}`;
-  return app._router.handle(req, res, () => {});
+  const router = app.router || app._router;
+  if (!router) return res.status(500).json({ error: 'Router no disponible' });
+  return router.handle(req, res, () => {});
 });
 
 // ── GET /api/auditoria/tenant — log administrativo del propio tenant ──

@@ -14,6 +14,7 @@
 
 const express = require('express');
 const { supabase, requireSupabase } = require('./supabaseClient');
+const { isGlobalAdminRole } = require('./auth-roles');
 
 const router = express.Router();
 router.use(express.json({ limit: '1mb' }));
@@ -24,12 +25,24 @@ function normalizeTenantCode(code) {
 }
 
 function isRootUser(req) {
-  const role = (req.user?.rol || '').toString().trim().toLowerCase();
-  const rootRoles = ['root', 'root pp', 'superadmin'];
-  return rootRoles.includes(role);
+  // Misma regla canónica que server.js: el ROOT se concede solo por rol global,
+  // nunca por pertenecer al tenant 'ROOT'.
+  return isGlobalAdminRole(req.user?.rol);
 }
 
-router.use((req, res, next) => {
+router.use(async (req, res, next) => {
+  // Revalidar el rol global en DB si el JWT venía con un rol antiguo.
+  if (!isRootUser(req) && req.user?.sub && supabase) {
+    try {
+      const { data: u } = await supabase.from('usuarios')
+        .select('rol, rol_global').eq('id', req.user.sub).maybeSingle();
+      if (u && isGlobalAdminRole(u.rol_global || u.rol)) {
+        req.user.rol = u.rol_global || u.rol;
+      }
+    } catch (e) {
+      console.warn('[ADMIN_API] No se pudo revalidar el rol:', e.message);
+    }
+  }
   if (!isRootUser(req)) {
     return res.status(403).json({ error: 'Esta acción requiere un usuario ROOT.' });
   }
@@ -71,31 +84,36 @@ router.get('/tickets', async (req, res) => {
 
 router.patch('/tickets/:id', async (req, res) => {
   try {
+    // El ticket se lee primero de la DB: el tenant de la notificación NUNCA
+    // se toma del body del cliente (evita notificar/suplantar a otro tenant).
+    const { data: tRow, error: tErr } = await supabase.from('support_tickets')
+      .select('id, empresa_codigo, nombre').eq('id', req.params.id).maybeSingle();
+    if (tErr) return handleError(res, tErr, 'support_tickets');
+    if (!tRow) return res.status(404).json({ error: 'Ticket no encontrado' });
+
     const b = req.body || {};
     const update = { updated_at: new Date().toISOString() };
-    if (b.asignado_a !== undefined) update.asignado_a = b.asignado_a;
+    if (b.asignado_a !== undefined) update.asignado_a = b.asignado_a == null ? null : String(b.asignado_a).slice(0, 200);
     if (b.prioridad) update.prioridad = String(b.prioridad).slice(0, 20);
     if (b.estado) update.estado = String(b.estado).slice(0, 30);
     if (b.nota) update.respuesta_admin = String(b.nota).slice(0, 5000);
     const { error } = await supabase.from('support_tickets').update(update).eq('id', req.params.id);
     if (error) return handleError(res, error, 'support_tickets');
 
-    // Notificar al cliente in-app si quedó con respuesta y tiene empresa identifiable
+    // Notificar al cliente in-app si quedó con respuesta y tiene empresa identificable
     let notificado = false;
-    if (b.nota && b.estado && b.empresa_codigo && b.empresa_codigo !== 'ROOT') {
+    const empresaTicket = String(tRow.empresa_codigo || '').trim();
+    if (b.nota && b.estado && empresaTicket && empresaTicket.toUpperCase() !== 'ROOT') {
       try {
-        const { data: tRow } = await supabase.from('support_tickets').select('empresa_codigo, nombre').eq('id', req.params.id).maybeSingle();
-        if (tRow && tRow.empresa_codigo && tRow.empresa_codigo.toUpperCase() !== 'ROOT') {
-          await supabase.from('notificaciones').insert({
-            empresa_codigo: tRow.empresa_codigo,
-            titulo: 'Respuesta a tu ticket de soporte',
-            mensaje: String(b.nota).slice(0, 800),
-            tipo: 'info',
-            prioridad: 'normal',
-            link: '/empresa/support'
-          });
-          notificado = true;
-        }
+        await supabase.from('notificaciones').insert({
+          empresa_codigo: empresaTicket,
+          titulo: 'Respuesta a tu ticket de soporte',
+          mensaje: String(b.nota).slice(0, 800),
+          tipo: 'info',
+          prioridad: 'normal',
+          link: '/empresa/support'
+        });
+        notificado = true;
       } catch (e) { console.warn('[ADMIN_API] notif ticket:', e.message); }
     }
     return res.json({ success: true, notificado });
@@ -342,14 +360,15 @@ router.post('/provisionar', async (req, res) => {
       nombre: b.nombre, dominio: b.dominio, plan: b.plan, emailAdmin: b.emailAdmin,
       pais: b.pais, zonaHoraria: b.zonaHoraria, notas: b.notas
     };
-    const endpointTenants = req.app._router;
+    // Express 5 expone el router en app.router (app._router ya no existe).
+    const endpointTenants = req.app && (req.app.router || req.app._router);
     let respuesta = null;
     const fakeRes = {
       status(code) { this._code = code; return this; },
       json(body) { respuesta = { code: this._code, body }; return this; }
     };
     // Ejecutar el handler real registrado en server.js buscando la ruta POST /api/tenants
-    const capa = (endpointTenants && endpointTenants.stack || []).filter(l => l.route && l.route.path === '/api/tenants' && l.route.methods.post);
+    const capa = (endpointTenants && endpointTenants.stack || []).filter(l => l.route && l.route.path === '/api/tenants' && l.route.methods && l.route.methods.post);
     if (!capa.length) return res.status(501).json({ error: 'POST /api/tenants no registrado' });
     await capa[0].route.stack[capa[0].route.stack.length - 1].handle(req, fakeRes, () => {});
     if (!respuesta || respuesta.code >= 400) {
@@ -983,6 +1002,133 @@ router.delete('/respaldos/sesiones/:id', async (req, res) => {
     if (error) return handleError(res, error, 'tenant_sessions');
     return res.json({ success: true });
   } catch (e) { return handleError(res, e, 'tenant_sessions'); }
+});
+
+// ═══ 19) CENTRO DE REPORTES — pp/reportes.html ═══════════════════
+router.post('/reporte', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const alcance = b.alcance === 'tenant' ? 'tenant' : 'global';
+    const tenant = normalizeTenantCode(b.tenant);
+    if (alcance === 'tenant' && !tenant) {
+      return res.status(400).json({ error: 'Selecciona el cliente para el reporte.' });
+    }
+    const seccionesSel = Array.isArray(b.secciones) ? b.secciones.map(String) : [];
+    if (!seccionesSel.length) return res.status(400).json({ error: 'Selecciona al menos una sección.' });
+
+    const hoy = new Date();
+    const hace30 = new Date(hoy.getTime() - 30 * 86400000);
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(b.desde || '')) ? String(b.desde) : hace30.toISOString().slice(0, 10);
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(String(b.hasta || '')) ? String(b.hasta) : hoy.toISOString().slice(0, 10);
+    const desdeIso = `${desde}T00:00:00.000Z`;
+    const hastaIso = `${hasta}T23:59:59.999Z`;
+
+    let nombreTenant = tenant;
+    if (alcance === 'tenant') {
+      const { data: t } = await supabase.from('tenants').select('nombre_empresa')
+        .eq('codigo', tenant).maybeSingle().then(r => r, () => ({ data: null }));
+      if (t && t.nombre_empresa) nombreTenant = t.nombre_empresa;
+    }
+
+    const consulta = async (tabla, columnas, orderCol = 'created_at', max = 1000) => {
+      try {
+        let q = supabase.from(tabla).select(columnas)
+          .gte(orderCol, desdeIso).lte(orderCol, hastaIso);
+        if (alcance === 'tenant') q = q.eq('empresa_codigo', tenant);
+        const { data, error } = await q.order(orderCol, { ascending: false }).limit(max);
+        if (error) return [];
+        return data || [];
+      } catch (e) { return []; }
+    };
+    const fmtFecha = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : '');
+    const fmtMonto = (v) => `L ${Number(v || 0).toFixed(2)}`;
+    const secciones = [];
+
+    if (seccionesSel.includes('resumen')) {
+      const [usuarios, tickets, pagos] = await Promise.all([
+        consulta('usuarios', 'id, created_at', 'created_at', 5000),
+        consulta('support_tickets', 'id, estado, created_at', 'created_at', 5000),
+        consulta('billing_payments', 'id, amount, status, created_at', 'created_at', 5000)
+      ]);
+      const pagosOk = pagos.filter(p => ['completed', 'paid', 'success', 'aprobado'].includes(String(p.status || '').toLowerCase()));
+      const totalPagos = pagosOk.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      secciones.push({
+        id: 'resumen', titulo: 'Resumen ejecutivo',
+        filas: [
+          ['Métrica', 'Valor'],
+          ['Alcance', alcance === 'tenant' ? nombreTenant : 'Todos los clientes'],
+          ['Periodo', `${desde} a ${hasta}`],
+          ['Usuarios nuevos', usuarios.length],
+          ['Tickets de soporte', tickets.length],
+          ['Tickets abiertos', tickets.filter(t => ['open', 'abierto', 'in_progress', 'en_progreso'].includes(String(t.estado || '').toLowerCase())).length],
+          ['Pagos confirmados', pagosOk.length],
+          ['Monto cobrado', fmtMonto(totalPagos)]
+        ]
+      });
+    }
+
+    if (seccionesSel.includes('auditoria')) {
+      const rows = await consulta('auditoria', 'created_at, empresa_codigo, usuario, accion, descripcion');
+      const empresas = alcance === 'tenant' ? [tenant] : [...new Set(rows.map(r => r.empresa_codigo).filter(Boolean))];
+      const filas = [['Fecha', 'Empresa', 'Usuario', 'Acción', 'Descripción']];
+      rows.forEach(r => filas.push([fmtFecha(r.created_at), r.empresa_codigo || '', r.usuario || '', r.accion || '', String(r.descripcion || '').slice(0, 200)]));
+      if (!rows.length) {
+        // Sin eventos en el rango: se reporta explícitamente el vacío.
+      }
+      secciones.push({ id: 'auditoria', titulo: 'Auditoría (eventos)', filas });
+    }
+
+    if (seccionesSel.includes('cobranza')) {
+      const [fac, rec, nc] = await Promise.all([
+        consulta('facturas', 'created_at, empresa_codigo, correlativo, cliente_nombre, total, estado'),
+        consulta('recibos', 'created_at, empresa_codigo, correlativo, cliente_nombre, total, estado'),
+        consulta('notas_credito', 'created_at, empresa_codigo, correlativo, cliente_nombre, total, estado')
+      ]);
+      const docs = [
+        ...fac.map(f => ({ ...f, tipo: 'Factura' })),
+        ...rec.map(r => ({ ...r, tipo: 'Recibo' })),
+        ...nc.map(n => ({ ...n, tipo: 'Nota de crédito' }))
+      ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      const filas = [['Fecha', 'Empresa', 'Tipo', 'Correlativo', 'Cliente', 'Total', 'Estado']];
+      docs.forEach(d => filas.push([fmtFecha(d.created_at), d.empresa_codigo || '', d.tipo, d.correlativo || '', d.cliente_nombre || '', fmtMonto(d.total), d.estado || '']));
+      secciones.push({ id: 'cobranza', titulo: 'Cobranza y documentos', filas });
+    }
+
+    if (seccionesSel.includes('soporte')) {
+      const rows = await consulta('support_tickets', 'created_at, empresa_codigo, nombre, email, categoria, prioridad, estado, mensaje');
+      const filas = [['Fecha', 'Empresa', 'Cliente', 'Email', 'Categoría', 'Prioridad', 'Estado', 'Mensaje']];
+      rows.forEach(r => filas.push([fmtFecha(r.created_at), r.empresa_codigo || '', r.nombre || '', r.email || '', r.categoria || '', r.prioridad || '', r.estado || '', String(r.mensaje || '').slice(0, 200)]));
+      secciones.push({ id: 'soporte', titulo: 'Tickets de soporte', filas });
+    }
+
+    if (seccionesSel.includes('renovaciones')) {
+      const [ren, subs] = await Promise.all([
+        consulta('renovaciones', 'created_at, empresa_codigo, tipo, monto'),
+        consulta('subscriptions', 'created_at, empresa_codigo, estado, current_period_end, trial_ends_at')
+      ]);
+      const filas = [['Fecha', 'Empresa', 'Tipo/Estado', 'Monto', 'Vence / Periodo']];
+      ren.forEach(r => filas.push([fmtFecha(r.created_at), r.empresa_codigo || '', r.tipo || 'Renovación', fmtMonto(r.monto), '']));
+      subs.forEach(s => filas.push([fmtFecha(s.created_at), s.empresa_codigo || '', s.estado || '', '', String(s.current_period_end || s.trial_ends_at || '').slice(0, 10)]));
+      secciones.push({ id: 'renovaciones', titulo: 'Renovaciones', filas });
+    }
+
+    if (seccionesSel.includes('seguridad')) {
+      const rows = await consulta('seguridad_eventos', 'created_at, empresa_codigo, evento, severidad, usuario_email, ip');
+      const filas = [['Fecha', 'Empresa', 'Evento', 'Severidad', 'Usuario', 'IP']];
+      rows.forEach(r => filas.push([fmtFecha(r.created_at), r.empresa_codigo || '', r.evento || '', r.severidad || '', r.usuario_email || '', r.ip || '']));
+      secciones.push({ id: 'seguridad', titulo: 'Seguridad y accesos', filas });
+    }
+
+    if (!secciones.length) return res.status(400).json({ error: 'Ninguna sección seleccionada es válida.' });
+
+    return res.json({
+      titulo: alcance === 'tenant' ? `Reporte — ${nombreTenant}` : 'Reporte global — Portal Pilot',
+      alcance,
+      alcance_txt: `${alcance === 'tenant' ? nombreTenant : 'Todos los clientes'} · ${desde} a ${hasta}`,
+      generado: new Date().toISOString(),
+      secciones
+    });
+  } catch (e) { return handleError(res, e, 'auditoria'); }
 });
 
 function diasDesde(iso) {

@@ -29,14 +29,11 @@
       const data = await response.json();
       const user = data.user || {};
       const role = String(user.rol || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-      // La pertenencia al panel /pp la decide el servidor mediante
-      // empresa_codigo === 'ROOT'. La lista de roles globales queda solo como
-      // refuerzo para cuentas historicas: un Owner de tenant cuyo rol diga
-      // "owner"/"admin" NUNCA debe entrar en /pp, y un admin ROOT guardado con
-      // rol "admin" SÍ debe poder entrar.
+      // Regla canónica de seguridad: el acceso a /pp se concede SOLO por rol
+      // global (root / root pp / superadmin / super admin). Pertenece al tenant
+      // 'ROOT' NO da permisos; el servidor aplica la misma regla.
       const empresa = String(user.empresa_codigo || user.tenant_code || '').trim().toUpperCase();
-      const isPortalPilotAdmin = empresa === 'ROOT'
-        || ['root', 'root pp', 'superadmin', 'super admin'].includes(role);
+      const isPortalPilotAdmin = ['root', 'root pp', 'superadmin', 'super admin'].includes(role);
       if (!isPortalPilotAdmin) return redirectToLogin();
       if (data.token) localStorage.setItem('token', data.token);
       if (user.id) localStorage.setItem('currentAccountId', String(user.id));

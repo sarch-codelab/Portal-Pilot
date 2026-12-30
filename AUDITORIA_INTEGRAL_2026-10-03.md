@@ -150,7 +150,7 @@ Este es el punto más sólido del sistema. Verificado:
 - **P2** Límite de `tenant_usage` (`requirePlanFeature`) se consulta por `recurso=feature`; `METERED_WRITE_PREFIXES` cuenta `documents`, así que los límites por módulo casi nunca se alcanzan. Lógica de cobro MUY probable mal conectada.
 - **P2** Sin idempotencia: doble toque en POS = doble venta.
 - **P2** `POST /api/sync` y `/api/upload` sin gate de plan ni validación de tenant explícita.
-- **P3** Mojibake por doble UTF-8 en comentarios y literales de `pp-sidebar-empresa.js` (títulos de menú renderizados como `SupervisiÃƒÆ'Ã†â€¢Ã‚Â¬Ã‚Â¢Ãƒâ€šÂ¬Ã‚Âºn`) — **bug visible en producción**.
+- **P3** (corregido) Doble UTF-8 en `pp-sidebar-empresa.js`: la sidebar de empresa se reescribió en UTF-8 limpio y muestra los títulos correctos (`Supervisión`).
 - **P3** `server.js` con 10 782 líneas y 213 rutas sin separar: sin lint, sin typecheck, sin tests en CI (`package.json` no define `lint`/`test`/`typecheck`).
 - **P3** Sin estados vacíos/loading/error uniformes en la app Flutter.
 

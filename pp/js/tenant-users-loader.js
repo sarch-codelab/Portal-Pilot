@@ -17,8 +17,8 @@
         var token = localStorage.getItem('token');
         var params = new URLSearchParams(window.location.search);
         var tenantId = params.get('id') || params.get('tenant') || localStorage.getItem('empresaCodigo') || '';
-        var myCode = (localStorage.getItem('empresaCodigo') || '').toString().trim().toUpperCase();
-        var isRoot = (myCode === 'ROOT' || myCode === 'ROOT PP' || myCode === '');
+        var myRole = String(localStorage.getItem('userRole') || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+        var isRoot = ['root', 'root pp', 'superadmin', 'super admin'].indexOf(myRole) >= 0;
         var API_ROOT = '';
 
         fetch(API_ROOT + '/api/users', { headers: { 'Authorization': 'Bearer ' + (token || '') } })

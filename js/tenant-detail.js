@@ -20,8 +20,8 @@
   var tenantId = params.get('id') || params.get('tenant') || localStorage.getItem('empresaCodigo') || '';
   var token = localStorage.getItem('token') || '';
   var headers = { 'Authorization': 'Bearer ' + token };
-  var myCode = (localStorage.getItem('empresaCodigo') || '').toString().trim().toUpperCase();
-  var isRoot = (myCode === 'ROOT' || myCode === 'ROOT PP' || myCode === '');
+  var myRole = String(localStorage.getItem('userRole') || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  var isRoot = ['root', 'root pp', 'superadmin', 'super admin'].indexOf(myRole) >= 0;
 
   // ── Usuarios del tenant ──
   function renderUsers(list) {

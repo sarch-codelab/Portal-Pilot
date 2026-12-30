@@ -14,7 +14,7 @@ async function loadTeam() {
   try {
     const [rolesRes, usersRes] = await Promise.all([
       fetch(`${API_BASE}/empresa/roles`, { headers: authHeaders() }),
-      fetch(`${API_BASE}/usuarios`, { headers: authHeaders() })
+      fetch(`${API_BASE}/users`, { headers: authHeaders() })
     ]);
 
     if (!rolesRes.ok) throw new Error('Error al cargar roles');
@@ -22,7 +22,8 @@ async function loadTeam() {
 
     let usersData = { usuarios: [] };
     if (usersRes.ok) {
-      usersData = await usersRes.json();
+      const raw = await usersRes.json();
+      usersData = Array.isArray(raw) ? { usuarios: raw } : raw;
     }
 
     teamData = {
