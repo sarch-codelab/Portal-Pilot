@@ -1641,14 +1641,10 @@
                 </div>
             </header>
 
-            <!-- AVISO DE AUDITORÍA DE DATOS (task-5) -->
-            <div class="pp-info-box" data-mock-notice>
-                <i class="fas fa-triangle-exclamation"></i>
-                <div><b>Aviso de datos:</b> en esta pantalla los datos reales del tenant (nombre, plan,
-                    estado, fechas, miembros, API keys, bots y estadísticas) vienen del servidor. Los bloques
-                    <em>Actividad Reciente</em>, <em>Alertas Activas</em>, <em>Logs &amp; Auditoría</em>,
-                    <em>Integraciones</em> y <em>Facturación</em> todavía no tienen endpoint propio: se
-                    muestran vacíos y no con valores de ejemplo.</div>
+            <!-- AVISO DE DATOS -->
+            <div class="pp-info-box">
+                <i class="fas fa-circle-info"></i>
+                <div><b>Datos reales:</b> la información del tenant (nombre, plan, estado, miembros, API keys, bots, estadísticas, auditoría, integraciones y documentos de facturación) se consulta al servidor. Si una sección no tiene datos, se muestra vacía.</div>
             </div>
 
             <!-- STATS GRID -->
@@ -1729,13 +1725,8 @@
                                 <div class="section-title"><i class="fas fa-tasks"></i>Actividad Reciente</div>
                             </div>
                             <div class="section-body">
-                                <div class="timeline">
-                                    <div class="timeline-item" data-empty-from-server>
-                                        <div class="timeline-dot"></div>
-                                        <div class="timeline-time">&mdash;</div>
-                                        <div class="timeline-action">Sin actividad del servidor</div>
-                                        <div class="timeline-details">Esta secci&oacute;n no tiene endpoint propio todav&iacute;a; no se muestran eventos de ejemplo.</div>
-                                    </div>
+                                <div class="timeline" style="padding-left:0;" id="tenantOverviewTimeline">
+                                    <div style="text-align:center;padding:16px;color:var(--gray);font-size:13px;"><i class="fas fa-spinner fa-spin"></i> Cargando actividad...</div>
                                 </div>
                             </div>
                         </div>
@@ -1829,13 +1820,11 @@
                 <div class="section-card reveal">
                     <div class="section-header">
                         <div class="section-title"><i class="fas fa-robot"></i>Bots RPA Activos</div>
-                        <button class="btn btn-acc btn-sm"><i class="fas fa-plus"></i> Nuevo Bot</button>
+                        <a class="btn btn-acc btn-sm" href="automation.html"><i class="fas fa-plus"></i> Nuevo Bot</a>
                     </div>
                     <div class="section-body">
                         <div class="bots-grid" id="tenantBotsGrid">
                             <div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">Cargando automatizaciones...</div>
-                        </div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -1858,22 +1847,8 @@
                     <div class="section-header">
                         <div class="section-title"><i class="fas fa-plug"></i>Integraciones Conectadas</div>
                     </div>
-                    <div class="section-body"
-                        style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;">
-                        <!-- Estado de integraciones: no hay endpoint por-tenant todavía.
-                             Antes se afirmaba "Conectado" en duro, lo que era falso. -->
-                        <div
-                            style="padding:16px;background:var(--card2);border:1px dashed var(--border);border-radius:var(--radius);text-align:center;"
-                            data-empty-from-server>
-                            <i class="fas fa-plug" style="font-size:32px;color:var(--gray);margin-bottom:8px;"></i>
-                            <div style="font-weight:600;color:var(--white);">Integraciones</div>
-                            <div style="font-size:11px;color:var(--gray);margin-top:4px;">Sin estado del servidor</div>
-                        </div>
-                        <div style="padding:16px;background:rgba(251,191,36,0.1);border:1px dashed rgba(251,191,36,0.4);border-radius:var(--radius);text-align:center;cursor:pointer;"
-                            onclick="showToast('Marketplace de integraciones disponible próximamente.', 'info')">
-                            <i class="fas fa-plus" style="font-size:24px;color:var(--yellow);margin-bottom:8px;"></i>
-                            <div style="font-weight:500;color:var(--gray2);">+ Conectar</div>
-                        </div>
+                    <div class="section-body" id="tenantIntegrationsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;">
+                        <div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;"><i class="fas fa-spinner fa-spin"></i> Cargando integraciones...</div>
                     </div>
                 </div>
             </div>
@@ -1885,92 +1860,46 @@
                         <div class="section-card reveal">
                             <div class="section-header">
                                 <div class="section-title"><i class="fas fa-file-invoice"></i>Factura Actual</div>
-                                <!-- Importes: sin endpoint de facturación por-tenant todavía.
-                                     Antes mostraba L 1,499.00 en duro (plan Business) para
-                                     cualquier tenant, fuera cual fuera su plan real. -->
-                                <span class="plan-badge business">&mdash;</span>
+                                <span class="plan-badge business" id="billPlanBadge">&mdash;</span>
                             </div>
                             <div class="section-body">
                                 <table class="billing-table">
-                                    <tr>
-                                        <td>Plan contratado (mensual)</td>
-                                        <td>&mdash;</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Usuarios adicionales</td>
-                                        <td>&mdash;</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Tokens IA excedentes</td>
-                                        <td>&mdash;</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Almacenamiento extra</td>
-                                        <td>&mdash;</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Soporte Priority</td>
-                                        <td>&mdash;</td>
-                                    </tr>
-                                    <tr class="billing-total">
-                                        <td><strong>Total</strong></td>
-                                        <td><strong>&mdash;</strong></td>
-                                    </tr>
+                                    <tr><td>Plan contratado</td><td id="billPlan">&mdash;</td></tr>
+                                    <tr><td>Factura más reciente</td><td id="billInvoiceNumber">Cargando...</td></tr>
+                                    <tr><td>Fecha de emisión</td><td id="billInvoiceDate">&mdash;</td></tr>
+                                    <tr><td>Estado</td><td id="billInvoiceStatus">&mdash;</td></tr>
+                                    <tr><td>Total factura</td><td id="billInvoiceTotal">&mdash;</td></tr>
+                                    <tr class="billing-total"><td><strong>Documentos</strong></td><td><strong id="billDocsStatus">&mdash;</strong></td></tr>
                                 </table>
                                 <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
-                                    <button class="btn btn-outline btn-sm"><i class="fas fa-download"></i> Descargar
-                                        PDF</button>
-                                    <button class="btn btn-ghost btn-sm"><i class="fas fa-history"></i> Historial de
-                                        Facturas</button>
-                                    <button class="btn btn-acc btn-sm"><i class="fas fa-credit-card"></i> Actualizar
-                                        Método de Pago</button>
+                                    <button class="btn btn-outline btn-sm" id="billDownloadBtn" onclick="openTenantLatestInvoice()" disabled><i class="fas fa-download"></i> Descargar PDF</button>
+                                    <a class="btn btn-ghost btn-sm" href="facturacion.html"><i class="fas fa-history"></i> Historial de Facturas</a>
+                                    <a class="btn btn-acc btn-sm" href="suscripcion.html"><i class="fas fa-credit-card"></i> Gestionar Suscripción</a>
                                 </div>
                             </div>
                         </div>
                     </div>
-
                     <div>
                         <div class="section-card reveal">
-                            <div class="section-header">
-                                <div class="section-title"><i class="fas fa-credit-card"></i>Método de Pago</div>
-                            </div>
+                            <div class="section-header"><div class="section-title"><i class="fas fa-credit-card"></i>Método de Pago</div></div>
                             <div class="section-body" style="display:flex;flex-direction:column;gap:16px;">
-                                <div
-                                    style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--card2);border-radius:var(--radius);">
+                                <div style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--card2);border-radius:var(--radius);">
                                     <i class="fas fa-credit-card" style="font-size:32px;color:var(--gray2);"></i>
-                                    <div>
-                                        <div style="font-weight:600;color:var(--white);">Método no configurado</div>
-                                        <div style="font-size:12px;color:var(--gray);">La integración de cobro aún no está conectada</div>
-                                    </div>
-                                    <button class="btn btn-ghost btn-xs" style="margin-left:auto;"><i
-                                            class="fas fa-edit"></i></button>
+                                    <div><div style="font-weight:600;color:var(--white);">Pago por transferencia o confirmación</div><div style="font-size:12px;color:var(--gray);">El cobro automático con tarjeta aún no está integrado.</div></div>
                                 </div>
-                                <div style="font-size:12px;color:var(--gray);">
-                                    <i class="fas fa-calendar"></i> Próximo cobro: <strong
-                                        style="color:var(--white);">No configurado</strong>
-                                </div>
-                                <button class="btn btn-outline btn-sm" style="width:100%;justify-content:center;"><i
-                                        class="fas fa-plus"></i> Agregar Método de Pago</button>
+                                <div style="font-size:12px;color:var(--gray);"><i class="fas fa-calendar"></i> Renovación: <strong style="color:var(--white);" id="billRenewal">según plan contratado</strong></div>
+                                <a class="btn btn-outline btn-sm" style="width:100%;justify-content:center;" href="suscripcion.html"><i class="fas fa-list"></i> Ver suscripción</a>
                             </div>
                         </div>
-
                         <div class="section-card reveal" style="margin-top:20px;">
-                            <div class="section-header">
-                                <div class="section-title"><i class="fas fa-arrow-up-right-from-square"></i>Upgrade
-                                </div>
-                            </div>
+                            <div class="section-header"><div class="section-title"><i class="fas fa-arrow-up-right-from-square"></i>Upgrade</div></div>
                             <div class="section-body" style="text-align:center;">
-                                <div style="font-size:13px;color:var(--gray);margin-bottom:12px;">¿Necesitas más
-                                    recursos?</div>
-                                <div
-                                    style="background:linear-gradient(135deg,var(--accent),var(--cyan));padding:16px;border-radius:var(--radius);margin-bottom:12px;">
-                                    <div style="font-weight:700;color:#fff;font-size:16px;">Ver planes y precios</div>
-                                    <div style="color:rgba(255,255,255,0.9);font-size:13px;">Precio vigente en /api/plans</div>
+                                <div style="font-size:13px;color:var(--gray);margin-bottom:12px;">¿Necesitas más recursos?</div>
+                                <div style="background:linear-gradient(135deg,var(--accent),var(--cyan));padding:16px;border-radius:var(--radius);margin-bottom:12px;">
+                                    <div style="font-weight:700;color:#fff;font-size:16px;">Planes y membresías</div>
+                                    <div style="color:rgba(255,255,255,0.9);font-size:13px;">Precios vigentes en el catálogo</div>
                                 </div>
-                                <button class="btn btn-acc btn-sm" style="width:100%;justify-content:center;"
-                                    onclick="showToast('Comparación de planes disponible próximamente.', 'info')">
-                                    <i class="fas fa-arrow-right"></i> Ver Planes
-                                </button>
+                                <a class="btn btn-acc btn-sm" style="width:100%;justify-content:center;" href="../planes.html"><i class="fas fa-arrow-right"></i> Ver Planes</a>
                             </div>
                         </div>
                     </div>
@@ -1983,27 +1912,19 @@
                     <div class="section-header">
                         <div class="section-title"><i class="fas fa-history"></i>Logs de Auditoría</div>
                         <div style="display:flex;gap:8px;">
-                            <select class="filter-select" style="width:auto;padding:6px 12px;font-size:12px;">
-                                <option>Todos los eventos</option>
-                                <option>Accesos</option>
-                                <option>Ejecuciones RPA</option>
-                                <option>API Calls</option>
-                                <option>Cambios de configuración</option>
+                            <select class="filter-select" id="tenantAuditFilter" style="width:auto;padding:6px 12px;font-size:12px;" onchange="filterTenantAudit()">
+                                <option value="all">Todos los eventos</option>
+                                <option value="access">Accesos</option>
+                                <option value="rpa">Ejecuciones RPA</option>
+                                <option value="api">API Calls</option>
+                                <option value="config">Configuración</option>
                             </select>
-                            <button class="btn btn-outline btn-sm"><i class="fas fa-download"></i> Exportar</button>
+                            <button class="btn btn-outline btn-sm" onclick="exportTenantAudit()"><i class="fas fa-download"></i> Exportar</button>
                         </div>
                     </div>
                     <div class="section-body" style="max-height:500px;overflow-y:auto;">
-                        <div class="timeline" style="padding-left:0;">
-                            <div class="timeline-item" style="padding-left:0;border-left:none;" data-empty-from-server>
-                                <div style="display:grid;grid-template-columns:100px 1fr auto;gap:16px;align-items:start;">
-                                    <span style="font-size:11px;color:var(--gray);">&mdash;</span>
-                                    <div>
-                                        <div style="color:var(--white);font-weight:500;">Sin eventos del servidor</div>
-                                        <div style="font-size:12px;color:var(--gray);">Esta vista no tiene endpoint de auditor&iacute;a propio todav&iacute;a; no se muestran eventos de ejemplo.</div>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="timeline" style="padding-left:0;" id="tenantAuditTimeline">
+                            <div style="text-align:center;padding:24px;color:var(--gray);font-size:13px;"><i class="fas fa-spinner fa-spin"></i> Cargando auditoría real...</div>
                         </div>
                     </div>
                 </div>
@@ -2030,81 +1951,17 @@
                                     <div class="form-hint">Requiere configuración DNS</div>
                                 </div>
                                 <div class="form-group">
-                                    <label class="form-label"><i class="fas fa-language"></i>Idioma
-                                        Predeterminado</label>
-                                    <select class="form-select">
-                                        <option>Español (México)</option>
-                                        <option selected>Inglés (US)</option>
-                                        <option>Portugués (Brasil)</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
                                     <label class="form-label"><i class="fas fa-map-marker-alt"></i>País / Región</label>
                                     <select class="form-select" id="settingsCountry">
+                                        <option>Honduras</option>
                                         <option>México</option>
                                         <option>Estados Unidos</option>
                                         <option>España</option>
                                         <option>Colombia</option>
                                     </select>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label"><i class="fas fa-clock"></i>Zona Horaria</label>
-                                    <select class="form-select" id="settingsTimezone">
-                                        <option>America/Mexico_City (GMT-6)</option>
-                                        <option>America/New_York (GMT-5)</option>
-                                        <option>Europe/Madrid (GMT+1)</option>
-                                    </select>
-                                </div>
                             </div>
-
-                            <div style="margin:24px 0;border-top:1px solid var(--border);padding-top:24px;">
-                                <div class="section-title" style="margin-bottom:16px;"><i
-                                        class="fas fa-shield-alt"></i>Seguridad</div>
-
-                                <label class="form-switch">
-                                    <input type="checkbox" checked>
-                                    <span class="switch-slider"></span>
-                                    <span>Autenticación de dos factores (2FA) obligatoria</span>
-                                </label>
-                                <label class="form-switch">
-                                    <input type="checkbox" checked>
-                                    <span class="switch-slider"></span>
-                                    <span>Bloqueo por geolocalización (solo México)</span>
-                                </label>
-                                <label class="form-switch">
-                                    <input type="checkbox">
-                                    <span class="switch-slider"></span>
-                                    <span>Registro de sesión en todas las acciones</span>
-                                </label>
-                                <label class="form-switch">
-                                    <input type="checkbox" checked>
-                                    <span class="switch-slider"></span>
-                                    <span>Expiración de sesión: 8 horas</span>
-                                </label>
-                            </div>
-
-                            <div style="margin:24px 0;border-top:1px solid var(--border);padding-top:24px;">
-                                <div class="section-title" style="margin-bottom:16px;"><i
-                                        class="fas fa-bell"></i>Notificaciones</div>
-
-                                <label class="form-switch">
-                                    <input type="checkbox" checked>
-                                    <span class="switch-slider"></span>
-                                    <span>Alertas por email de uso de recursos</span>
-                                </label>
-                                <label class="form-switch">
-                                    <input type="checkbox" checked>
-                                    <span class="switch-slider"></span>
-                                    <span>Notificaciones de errores en bots RPA</span>
-                                </label>
-                                <label class="form-switch">
-                                    <input type="checkbox">
-                                    <span class="switch-slider"></span>
-                                    <span>Reportes semanales de actividad por Slack</span>
-                                </label>
-                            </div>
+                            <div class="form-hint">Los cambios de nombre, dominio y país se guardan en la base de datos del tenant. Las preferencias de seguridad y notificaciones se administran a nivel de plataforma.</div>
                         </form>
                     </div>
                 </div>
@@ -2387,7 +2244,7 @@
                 nombre_empresa: document.getElementById('settingsCompanyName').value.trim(),
                 dominio: document.getElementById('settingsDomain').value.trim(),
                 pais: document.getElementById('settingsCountry').value.trim(),
-                zona_horaria: document.getElementById('settingsTimezone').value.trim()
+                zona_horaria: document.getElementById('settingsTimezone')?.value.trim() || ''
             };
             const btn = event.target;
             const orig = btn.innerHTML;
@@ -2581,6 +2438,9 @@
             }
 
             console.log('🔄 Cargando tenant:', tenantId);
+            loadTenantIntegrations(tenantId);
+            loadTenantBilling(tenantId);
+            loadTenantAudit(tenantId);
 
             // 3. Petición segura a tu backend
             fetch(`/api/tenant/${encodeURIComponent(tenantId)}`, {
@@ -2647,6 +2507,143 @@
             }
             const url = domain.startsWith('http') ? domain : `https://${domain}`;
             window.open(url, '_blank');
+        }
+
+        function empEsc(v) {
+            return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+        async function loadTenantIntegrations(tenantId) {
+            const grid = document.getElementById('tenantIntegrationsGrid');
+            if (!grid) return;
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                const res = await tdFetch('/api/empresa/integrations?tenant=' + encodeURIComponent(tenantId));
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las integraciones');
+                const list = data.integraciones || [];
+                if (!list.length) {
+                    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">Sin integraciones disponibles.</div>';
+                    return;
+                }
+                grid.innerHTML = list.map(i => `
+                    <div class="integration-card ${i.enabled ? 'connected' : ''}">
+                        <i class="${empEsc(i.icono || 'fas fa-plug')}" style="font-size:32px;color:${i.enabled ? 'var(--green)' : 'var(--gray)'};margin-bottom:8px;"></i>
+                        <div style="font-weight:600;color:var(--white);">${empEsc(i.nombre)}</div>
+                        <div style="font-size:11px;color:var(--gray);margin-top:4px;min-height:30px;">${empEsc(i.descripcion || '')}</div>
+                        <div style="font-size:11px;color:${i.enabled ? 'var(--green)' : 'var(--gray)'};margin-top:4px;"><i class="fas ${i.enabled ? 'fa-check-circle' : 'fa-circle-minus'}"></i> ${i.enabled ? 'Conectada' : 'Sin conectar'}</div>
+                        <button class="btn btn-ghost btn-xs" style="margin-top:8px;width:100%;justify-content:center;" data-int-key="${empEsc(i.key)}" data-int-next="${i.enabled ? 'false' : 'true'}"><i class="fas ${i.enabled ? 'fa-unlink' : 'fa-link'}"></i> ${i.enabled ? 'Desconectar' : 'Conectar'}</button>
+                    </div>`).join('');
+                grid.querySelectorAll('[data-int-key]').forEach(btn => btn.addEventListener('click', () => toggleTenantIntegration(tenantId, btn.dataset.intKey, btn.dataset.intNext === 'true')));
+            } catch (err) {
+                grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:24px;">${empEsc(err.message)}</div>`;
+            }
+        }
+        async function toggleTenantIntegration(tenantId, key, enabled) {
+            try {
+                const res = await tdFetch('/api/empresa/integrations/' + encodeURIComponent(key), {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled, tenant: tenantId })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'No se pudo actualizar la integración');
+                showToast(enabled ? 'Integración conectada' : 'Integración desconectada', 'success');
+                loadTenantIntegrations(tenantId);
+            } catch (err) { showToast(err.message, 'error'); }
+        }
+        let tenantLatestInvoice = null;
+        let tenantAuditEvents = [];
+        async function loadTenantBilling(tenantId) {
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                const q = '?tenant=' + encodeURIComponent(tenantId);
+                const [fRes, rRes, nRes] = await Promise.all([
+                    tdFetch('/api/facturas' + q), tdFetch('/api/recibos' + q), tdFetch('/api/notas-credito' + q)
+                ]);
+                const invoices = fRes.ok ? (await fRes.json()).facturas || [] : [];
+                const receipts = rRes.ok ? (await rRes.json()).recibos || [] : [];
+                const notes = nRes.ok ? (await nRes.json()).notas || [] : [];
+                tenantLatestInvoice = invoices[0] || null;
+                const plan = tenantLatestInvoice?.plan || document.getElementById('tenant-plan')?.textContent || '—';
+                set('billPlan', plan); set('billPlanBadge', plan);
+                const money = v => 'L ' + Number(v || 0).toLocaleString('es-HN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                set('billInvoiceNumber', tenantLatestInvoice?.correlativo || (tenantLatestInvoice ? '#' + tenantLatestInvoice.id : 'Sin facturas'));
+                set('billInvoiceDate', tenantLatestInvoice?.created_at ? new Date(tenantLatestInvoice.created_at).toLocaleDateString('es-HN') : '—');
+                set('billInvoiceStatus', tenantLatestInvoice?.estado || '—');
+                set('billInvoiceTotal', tenantLatestInvoice ? money(tenantLatestInvoice.total) : '—');
+                set('billDocsStatus', `${invoices.length} factura(s) · ${receipts.length} recibo(s) · ${notes.length} nota(s)`);
+                const btn = document.getElementById('billDownloadBtn');
+                if (btn) btn.disabled = !tenantLatestInvoice;
+            } catch (err) { set('billInvoiceNumber', 'No disponible'); }
+        }
+        function openTenantLatestInvoice() {
+            if (!tenantLatestInvoice) return;
+            const params = new URLSearchParams(window.location.search);
+            const tenantId = params.get('id') || params.get('tenant') || localStorage.getItem('empresaCodigo') || '';
+            window.open('factura.html?id=' + encodeURIComponent(tenantLatestInvoice.id) + '&tenant=' + encodeURIComponent(tenantId), '_blank', 'noopener');
+        }
+        async function loadTenantAudit(tenantId) {
+            const cont = document.getElementById('tenantAuditTimeline');
+            const ov = document.getElementById('tenantOverviewTimeline');
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                const res = await tdFetch('/api/auditoria/tenant?tenant=' + encodeURIComponent(tenantId) + '&limit=200');
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'No se pudo cargar la auditoría');
+                tenantAuditEvents = data.eventos || [];
+                const mapped = tenantAuditEvents.map(e => {
+                    const tr = String(e.tipo || '').toLowerCase();
+                    const tipo = (tr.includes('rpa') || tr.includes('bot')) ? 'rpa' : tr.includes('api') ? 'api' : (tr.includes('sesion') || tr.includes('acceso') || tr.includes('login')) ? 'access' : 'config';
+                    return {
+                        tipo,
+                        time: e.created_at ? new Date(e.created_at).toLocaleString('es-HN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—',
+                        texto: e.accion || 'Evento',
+                        detalle: [e.descripcion, e.usuario ? 'Usuario: ' + e.usuario : ''].filter(Boolean).join(' · ')
+                    };
+                });
+                if (cont) {
+                    cont.innerHTML = mapped.length ? mapped.map(l => `
+                        <div class="timeline-item log-item" data-type="${l.tipo}" style="padding-left:0;border-left:none;">
+                            <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;align-items:start;">
+                                <span style="font-size:11px;color:var(--gray);">${empEsc(l.time)}</span>
+                                <div><div style="color:var(--white);font-weight:500;">${empEsc(l.texto)}</div><div style="font-size:12px;color:var(--gray);">${empEsc(l.detalle || '—')}</div></div>
+                            </div>
+                        </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--gray);font-size:13px;">Sin eventos de auditoría registrados.</div>';
+                }
+                if (ov) {
+                    ov.innerHTML = mapped.length ? mapped.slice(0, 5).map(l => `
+                        <div class="timeline-item">
+                            <div class="timeline-dot"></div>
+                            <div class="timeline-time">${empEsc(l.time)}</div>
+                            <div class="timeline-action"><strong>${empEsc(l.texto)}</strong></div>
+                            <div class="timeline-details">${empEsc(l.detalle || '')}</div>
+                        </div>`).join('') : '<div style="text-align:center;padding:16px;color:var(--gray);font-size:13px;">Sin actividad registrada.</div>';
+                }
+            } catch (err) {
+                if (cont) cont.innerHTML = `<div style="text-align:center;padding:24px;color:var(--red);font-size:13px;">${empEsc(err.message)}</div>`;
+                if (ov) ov.innerHTML = '<div style="text-align:center;padding:16px;color:var(--gray);font-size:13px;">No se pudo cargar la actividad.</div>';
+            }
+        }
+        function filterTenantAudit() {
+            const filter = document.getElementById('tenantAuditFilter')?.value || 'all';
+            document.querySelectorAll('#tenantAuditTimeline .log-item').forEach(item => {
+                item.style.display = (filter === 'all' || item.dataset.type === filter) ? '' : 'none';
+            });
+        }
+        function exportTenantAudit() {
+            if (!tenantAuditEvents.length) { showToast('No hay eventos para exportar', 'warning'); return; }
+            const rows = [['Fecha','Tipo','Accion','Descripcion','Usuario']];
+            tenantAuditEvents.forEach(e => rows.push([e.created_at || '', e.tipo || '', e.accion || '', e.descripcion || '', e.usuario || '']));
+            const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+            a.download = 'auditoria_tenant_' + new Date().toISOString().slice(0, 10) + '.csv';
+            document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+            showToast('Auditoría exportada', 'success');
         }
     </script>
 <script src="../js/tenant-detail.js"></script>

@@ -506,7 +506,7 @@ a{text-decoration:none;color:inherit}ul{list-style:none}img{max-width:100%;displ
           <button class="btn btn-ghost btn-xs" onclick="filterLogs('success')"><i class="fas fa-check" style="color:var(--green)"></i> Éxito</button>
           <button class="btn btn-ghost btn-xs" onclick="filterLogs('error')"><i class="fas fa-times" style="color:var(--red)"></i> Errores</button>
         </div>
-        <button class="btn btn-ghost btn-xs" onclick="clearLogs()"><i class="fas fa-trash"></i> Limpiar</button>
+        <button class="btn btn-ghost btn-xs" onclick="loadLogs()"><i class="fas fa-sync-alt"></i> Actualizar</button>
       </div>
     </div>
 
@@ -715,7 +715,7 @@ function renderLogs(filter='all'){
 }
 
 function filterLogs(level){renderLogs(level)}
-function clearLogs(){showToast('Los registros provienen del servidor y no pueden limpiarse localmente','info')}
+function clearLogs(){loadLogs()}
 
 // ── Flow Editor ──────────────────────────────────────
 function selectFlowNode(node){

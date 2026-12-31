@@ -1250,7 +1250,7 @@
     }
 
     // Form submission
-    document.getElementById('demoForm').addEventListener('submit', function (e) {
+    document.getElementById('demoForm').addEventListener('submit', async function (e) {
       e.preventDefault();
 
       const terms = document.getElementById('terms').checked;
@@ -1282,17 +1282,45 @@
         demoDate: demoDate
       };
 
-      // Show loading
+      // Enviar solicitud real al backend (se guarda como ticket/lead en Supabase)
       const submitBtn = this.querySelector('button[type="submit"]');
       const origText = submitBtn.innerHTML;
       submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
       submitBtn.disabled = true;
 
-      // Simulate API call
-      setTimeout(() => {
-        // Generate reference code
-        const refCode = 'PP-DEMO-' + Math.floor(100000 + Math.random() * 900000);
-        const formattedDate = new Date(demoDate).toLocaleDateString('es-ES', {
+      const fullName = [data.firstName, data.lastName].filter(Boolean).join(' ').trim();
+      const message = [
+        'Solicitud desde ' + window.location.pathname,
+        'Fecha solicitada: ' + data.demoDate,
+        'Teléfono: ' + (data.phone || '—'),
+        'Rol: ' + (data.role || '—'),
+        'Sector: ' + (data.sector || '—'),
+        'Tamaño: ' + (data.size || 'N/A'),
+        'Sitio web: ' + (data.website || '—'),
+        'País: ' + (data.country || '—'),
+        'Intereses: ' + ((data.interests && data.interests.length) ? data.interests.join(', ') : '—'),
+        'Mensaje: ' + (data.message || '—')
+      ].join('\n');
+
+      try {
+        const res = await fetch('/api/support-ticket', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: fullName || data.email,
+            email: data.email,
+            company: data.company || '',
+            plan: 'demo',
+            category: 'demo',
+            priority: 'normal',
+            message
+          })
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'No se pudo enviar la solicitud');
+
+        const refCode = result.ticketId || ('PP-DEMO-' + Date.now());
+        const formattedDate = new Date(data.demoDate + 'T12:00:00').toLocaleDateString('es-ES', {
           weekday: 'long',
           year: 'numeric',
           month: 'long',
@@ -1303,13 +1331,14 @@
         document.getElementById('refDate').textContent = formattedDate;
         document.getElementById('refEmail').textContent = data.email;
 
-        // Hide form, show success
         document.getElementById('step3').classList.remove('active');
         document.querySelectorAll('.form-steps, .step-labels, .form-header').forEach(el => el.style.display = 'none');
         document.getElementById('successState').classList.add('active');
-
-        console.log('Demo request submitted:', data);
-      }, 1500);
+      } catch (err) {
+        showError(err.message || 'No se pudo enviar la solicitud. Intenta de nuevo.');
+        submitBtn.innerHTML = origText;
+        submitBtn.disabled = false;
+      }
     });
   </script>
 

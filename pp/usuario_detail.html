@@ -306,7 +306,7 @@
                     <div class="topbar-title">Perfil de Usuario <span>Admin View</span></div>
                 </div>
                 <div class="topbar-right">
-                    <button class="topbar-btn" title="Exportar"><i class="fas fa-file-export"></i></button>
+                    <button class="topbar-btn" title="Exportar" onclick="exportUserData()"><i class="fas fa-file-export"></i></button>
                     <button class="btn btn-outline btn-sm" onclick="PPPrinter.run(printProfile)"><i class="fas fa-print"></i>
                         Identificación</button>
                 </div>
@@ -342,22 +342,6 @@
                 </div>
             </div>
 
-            <!-- ADMIN ACTION BAR (Solo visible en modo edición) -->
-            <div class="admin-bar" id="adminBar" style="display:none;">
-                <div style="font-size:12px;color:var(--gray);">
-                    <i class="fas fa-edit"></i> Modo edición activado • Los cambios se guardarán automáticamente
-                </div>
-                <div class="admin-bar-actions">
-                    <button class="btn btn-ghost" onclick="cancelEdit()"><i class="fas fa-times"></i> Cancelar</button>
-                    <button class="btn btn-acc" onclick="saveAllChanges()"><i class="fas fa-save"></i> Guardar
-                        Cambios</button>
-                </div>
-            </div>
-
-            <!-- EDIT MODE FLOATING BUTTON -->
-            <button class="edit-toggle-btn" id="editToggleBtn" onclick="toggleEditMode()" title="Editar Perfil">
-                <i class="fas fa-edit"></i> <span>Editar Perfil</span>
-            </button>
 
             <!-- STATS ROW -->
             <div class="stats-row">
@@ -546,10 +530,7 @@
                                 style="justify-content:flex-start;">
                                 <i class="fas fa-user-secret"></i> Suplantar Usuario
                             </button>
-                            <button class="btn btn-warning btn-sm" onclick="openModal('resetPasswordModal')"
-                                style="justify-content:flex-start;">
-                                <i class="fas fa-key"></i> Reset Contraseña
-                            </button>
+                            <a class="btn btn-ghost btn-sm" href="usuarios.html" style="justify-content:flex-start;"><i class="fas fa-users"></i> Gestionar en Usuarios</a>
                             <button class="btn btn-danger btn-sm" onclick="openModal('suspendModal')"
                                 style="justify-content:flex-start;">
                                 <i class="fas fa-ban"></i> Suspender Cuenta
@@ -579,16 +560,15 @@
                             </div>
                             <div class="security-row">
                                 <span class="security-label">Dispositivos confiables</span>
-                                <span class="security-value">3 registrados</span>
+                                <span class="security-value" id="securityDevices">—</span>
                             </div>
                             <div class="security-row">
                                 <span class="security-label">Sesiones activas</span>
-                                <span class="security-value"><i class="fas fa-desktop"></i> 2</span>
+                                <span class="security-value"><i class="fas fa-desktop"></i> <span id="securitySessions">—</span></span>
                             </div>
                             <div class="security-row">
                                 <span class="security-label">Score de riesgo</span>
-                                <span class="security-value secure"><i class="fas fa-chart-line"></i> Bajo
-                                    (12/100)</span>
+                                <span class="security-value" id="securityScore">—</span>
                             </div>
                         </div>
                     </div>
@@ -638,38 +618,6 @@
 
     <!-- MODALS -->
 
-    <!-- Reset Password Modal -->
-    <div class="modal-overlay" id="resetPasswordModal">
-        <div class="modal">
-            <div class="modal-header">
-                <div class="modal-title">Resetear Contraseña</div>
-                <button class="modal-close" onclick="closeModal('resetPasswordModal')"><i
-                        class="fas fa-times"></i></button>
-            </div>
-            <div class="modal-body">
-                <p style="font-size:13px;color:var(--gray);margin-bottom:20px;">
-                    Al resetear la contraseña de <strong id="resetUserName">el usuario</strong>, se generará
-                    una contraseña temporal y se enviará un email con instrucciones.
-                </p>
-                <div class="field">
-                    <label>Método de entrega</label>
-                    <select id="resetMethod">
-                        <option>Email corporativo registrado</option>
-                        <option>SMS al teléfono registrado</option>
-                        <option>Generar y mostrar aquí (solo para admin)</option>
-                    </select>
-                </div>
-                <label class="field-row" style="margin-top:12px;">
-                    <input type="checkbox" id="forceChange" checked>
-                    <span style="font-size:12px;color:var(--gray2)">Forzar cambio en próximo inicio de sesión</span>
-                </label>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-ghost" onclick="closeModal('resetPasswordModal')">Cancelar</button>
-                <button class="btn btn-warning" onclick="executeReset()">Resetear Contraseña</button>
-            </div>
-        </div>
-    </div>
 
     <!-- Suspend User Modal -->
     <div class="modal-overlay" id="suspendModal">

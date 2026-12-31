@@ -349,21 +349,21 @@ async function loadTenantLogs() {
     if (!container) return;
     const token = localStorage.getItem('token');
     if (!token) return;
-    const params = new URLSearchParams(window.location.search);
-    const tenantId = params.get('id') || params.get('tenant');
+    const tenantId = tdTenantId();
     try {
-        const res = await fetch(`${API_ROOT}/api/dashboard/summary?tenant=${encodeURIComponent(tenantId)}`, {
+        const res = await fetch(`${API_ROOT}/api/auditoria?empresa=${encodeURIComponent(tenantId)}&limit=100`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        if (!res.ok) throw new Error('logs error');
-        const data = await res.json();
-        const eventos = data.actividadReciente || [];
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'logs error');
+        const eventos = data.eventos || [];
 
-        tenantAuditLogs = eventos.map((e, i) => {
-            const tipo = e.tipo === 'factura' ? 'rpa' : e.tipo === 'ingreso' || e.tipo === 'gasto' ? 'api' : e.tipo === 'usuario' ? 'access' : 'config';
-            const fecha = e.fecha ? new Date(e.fecha) : new Date(Date.now() - i * 3600000);
+        tenantAuditLogs = eventos.map(e => {
+            const tipoRaw = String(e.tipo || '').toLowerCase();
+            const tipo = tipoRaw.includes('rpa') || tipoRaw.includes('bot') ? 'rpa' : tipoRaw.includes('api') ? 'api' : (tipoRaw.includes('sesion') || tipoRaw.includes('acceso') || tipoRaw.includes('login')) ? 'access' : 'config';
+            const fecha = e.created_at ? new Date(e.created_at) : new Date();
             const time = fecha.toLocaleDateString('es', { day: '2-digit', month: 'short' }) + ' ' + fecha.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-            return { tipo, time, texto: e.titulo || 'Evento', detalle: e.detalle || '' };
+            return { tipo, time, texto: e.accion || 'Evento', detalle: [e.descripcion, e.usuario ? 'Usuario: ' + e.usuario : '', e.ip ? 'IP: ' + e.ip : ''].filter(Boolean).join(' · ') };
         });
 
         renderTenantLogs();
@@ -380,17 +380,34 @@ function renderTenantLogs() {
         container.innerHTML = '<div style="text-align:center;padding:24px;color:var(--gray);font-size:13px;">Sin eventos registrados.</div>';
         return;
     }
-    container.innerHTML = tenantAuditLogs.map(l => `
+    container.innerHTML = tenantAuditLogs.map((l, i) => `
         <div class="timeline-item log-item" data-type="${l.tipo}" style="padding-left:0;border-left:none;">
             <div style="display:grid;grid-template-columns:100px 1fr auto;gap:16px;align-items:start;">
-                <span style="font-size:11px;color:var(--gray);">${l.time}</span>
+                <span style="font-size:11px;color:var(--gray);">${tdEsc(l.time)}</span>
                 <div>
-                    <div style="color:var(--white);font-weight:500;">${l.texto}</div>
-                    <div style="font-size:12px;color:var(--gray);">${l.detalle}</div>
+                    <div style="color:var(--white);font-weight:500;">${tdEsc(l.texto)}</div>
+                    <div style="font-size:12px;color:var(--gray);">${tdEsc(l.detalle)}</div>
                 </div>
-                <button class="btn btn-ghost btn-xs" onclick="openModal('logDetailModal')"><i class="fas fa-eye"></i></button>
+                <button class="btn btn-ghost btn-xs" data-log-index="${i}"><i class="fas fa-eye"></i></button>
             </div>
         </div>`).join('');
+    container.querySelectorAll('[data-log-index]').forEach(b => b.addEventListener('click', () => openLogDetail(Number(b.dataset.logIndex))));
+}
+
+function openLogDetail(index) {
+    const log = tenantAuditLogs[index];
+    if (!log) return;
+    const modal = document.getElementById('logDetailModal');
+    const body = modal?.querySelector('.modal-body');
+    if (body) body.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px;"><div><div style="font-size:11px;color:var(--gray);">Fecha</div><div style="color:var(--white);">${tdEsc(log.time)}</div></div><div><div style="font-size:11px;color:var(--gray);">Tipo</div><div style="color:var(--white);">${tdEsc(log.tipo)}</div></div><div><div style="font-size:11px;color:var(--gray);">Evento</div><div style="color:var(--white);font-weight:600;">${tdEsc(log.texto)}</div></div><div><div style="font-size:11px;color:var(--gray);">Detalle</div><div style="color:var(--gray2);font-size:13px;white-space:pre-wrap;">${tdEsc(log.detalle || '—')}</div></div></div>`;
+    openModal('logDetailModal');
+}
+
+function filterLogs() {
+    const filter = document.getElementById('logsFilter')?.value || 'all';
+    document.querySelectorAll('#logsTimeline .log-item').forEach(item => {
+        item.style.display = (filter === 'all' || item.dataset.type === filter) ? '' : 'none';
+    });
 }
 
 function exportLogs() {
@@ -398,18 +415,55 @@ function exportLogs() {
         showToast('No hay logs para exportar', 'warning');
         return;
     }
-    const csv = ['Fecha,Tipo,Evento'];
-    tenantAuditLogs.forEach(l => csv.push(`${l.time},${l.tipo},"${l.texto}"`));
+    const csv = ['Fecha,Tipo,Evento,Detalle'];
+    tenantAuditLogs.forEach(l => csv.push(`${l.time},${l.tipo},"${l.texto}","${(l.detalle || '').replace(/"/g, '""')}"`));
     const blob = new Blob([csv.join('\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `logs_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `logs_${tdTenantId()}_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
     showToast('Logs exportados', 'success');
+}
+
+// ── Exportar datos reales del tenant ───────────────
+async function exportTenantData() {
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    if (!tenantId || !token) { showToast('Sesión o tenant no disponible', 'error'); return; }
+    try {
+        const headers = { Authorization: `Bearer ${token}` };
+        const [tenantRes, statsRes, logsRes, botsRes] = await Promise.all([
+            fetch(`${API_ROOT}/api/tenant/${encodeURIComponent(tenantId)}`, { headers }),
+            fetch(`${API_ROOT}/api/tenant/${encodeURIComponent(tenantId)}/stats`, { headers }),
+            fetch(`${API_ROOT}/api/auditoria?empresa=${encodeURIComponent(tenantId)}&limit=100`, { headers }),
+            fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}/bots`, { headers })
+        ]);
+        const data = {
+            tenant: tenantRes.ok ? await tenantRes.json() : null,
+            stats: statsRes.ok ? await statsRes.json() : null,
+            auditoria: logsRes.ok ? await logsRes.json() : null,
+            bots: botsRes.ok ? await botsRes.json() : null,
+            exportedAt: new Date().toISOString()
+        };
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+        a.download = `tenant_${tenantId}_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+        showToast('Datos del tenant exportados', 'success');
+    } catch (e) { showToast('Error al exportar: ' + e.message, 'error'); }
+}
+
+function openSettingsTab() {
+    const btn = document.querySelector('.tab-btn[data-tab="settings"]');
+    if (btn) btn.click();
+    document.getElementById('settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ── Logs del Bot (modal) ───────────────────────────
@@ -935,16 +989,133 @@ async function inviteUser(event) {
     }
 }
 
-// ── Bot Configuration ──────────────────────────────
-function saveBotConfig() {
-    const name = document.getElementById('botConfigName').value;
-    closeModal('botConfigModal');
-    showToast(`Bot "${name}" configurado`, 'success');
+// ── Helpers de tenant / escape ─────────────────────
+function tdTenantId() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('id') || params.get('tenant') || localStorage.getItem('empresaCodigo') || '';
+}
+function tdEsc(v) {
+    return (window.PP && PP.escapeHtml) ? PP.escapeHtml(v) : String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function createNewBot() {
-    closeModal('newBotModal');
-    showToast('Nuevo bot creado exitosamente', 'success');
+// ── Bots reales del tenant ─────────────────────────
+async function loadTenantBots() {
+    const grid = document.getElementById('tenantBotsGrid');
+    if (!grid) return;
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    if (!tenantId || !token) return;
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}/bots`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los bots');
+        const bots = data.bots || [];
+        if (!bots.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">Sin automatizaciones registradas para este tenant.</div>';
+            return;
+        }
+        grid.innerHTML = bots.map(b => {
+            const nombre = tdEsc(b.nombre || 'Bot sin nombre');
+            const desc = tdEsc(b.descripcion || 'Sin descripción');
+            const activo = String(b.estado || 'activo').toLowerCase() === 'activo';
+            const id = tdEsc(b.id);
+            return `<div class="bot-card">
+                <div class="bot-card-header">
+                    <div class="bot-icon"><i class="fas ${tdEsc(b.icono || 'fa-robot')}"></i></div>
+                    <span class="bot-status ${activo ? 'running' : 'idle'}"><i class="fas ${activo ? 'fa-play' : 'fa-pause'}"></i> ${activo ? 'Activo' : 'Inactivo'}</span>
+                </div>
+                <div class="bot-name">${nombre}</div>
+                <div class="bot-desc">${desc}</div>
+                <div class="bot-stats">
+                    <span class="bot-stat"><strong>${Number(b.tareas || 0)}</strong> tareas</span>
+                    <span class="bot-stat"><strong>${Number(b.exito || 0)}%</strong> éxito</span>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:auto;">
+                    <button class="btn btn-ghost btn-xs" style="flex:1;justify-content:center;" data-bot-id="${id}" data-bot-action="edit"><i class="fas fa-cog"></i> Configurar</button>
+                    <button class="btn btn-outline btn-xs" style="flex:1;justify-content:center;" data-bot-id="${id}" data-bot-action="toggle" data-next-state="${activo ? 'inactivo' : 'activo'}"><i class="fas ${activo ? 'fa-pause' : 'fa-play'}"></i> ${activo ? 'Pausar' : 'Activar'}</button>
+                </div>
+            </div>`;
+        }).join('');
+        grid.querySelectorAll('[data-bot-action]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const card = btn.closest('.bot-card');
+                if (btn.dataset.botAction === 'edit') openBotConfigModal(btn.dataset.botId, card);
+                else toggleTenantBot(btn.dataset.botId, btn.dataset.nextState);
+            });
+        });
+    } catch (e) {
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:24px;">${tdEsc(e.message)}</div>`;
+    }
+}
+
+function openBotConfigModal(botId, card) {
+    document.getElementById('botConfigBotId').value = botId || '';
+    document.getElementById('botConfigName').value = card?.querySelector('.bot-name')?.textContent || '';
+    document.getElementById('botConfigDesc').value = card?.querySelector('.bot-desc')?.textContent || '';
+    openModal('botConfigModal');
+}
+
+async function saveBotConfig() {
+    const tenantId = tdTenantId();
+    const botId = document.getElementById('botConfigBotId').value;
+    const nombre = document.getElementById('botConfigName').value.trim();
+    const descripcion = document.getElementById('botConfigDesc').value.trim();
+    if (!tenantId || !botId) { showToast('Bot no identificado', 'error'); return; }
+    if (!nombre) { showToast('Ingresa el nombre del bot', 'error'); return; }
+    const token = localStorage.getItem('token');
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}/bots/${encodeURIComponent(botId)}`, {
+            method: 'PATCH',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre, descripcion })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar el bot');
+        closeModal('botConfigModal');
+        showToast(`Bot "${nombre}" actualizado`, 'success');
+        loadTenantBots();
+    } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function toggleTenantBot(botId, estado) {
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}/bots/${encodeURIComponent(botId)}`, {
+            method: 'PATCH',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ estado })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo actualizar el bot');
+        showToast(estado === 'activo' ? 'Bot activado' : 'Bot pausado', 'success');
+        loadTenantBots();
+    } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function createNewBot() {
+    const tenantId = tdTenantId();
+    const nombre = document.getElementById('newBotName').value.trim();
+    const descripcion = document.getElementById('newBotDesc').value.trim();
+    if (!tenantId) { showToast('Tenant no identificado', 'error'); return; }
+    if (!nombre) { showToast('Ingresa el nombre del bot', 'error'); return; }
+    const token = localStorage.getItem('token');
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}/bots`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre, descripcion })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo crear el bot');
+        closeModal('newBotModal');
+        document.getElementById('newBotName').value = '';
+        document.getElementById('newBotDesc').value = '';
+        showToast('Bot creado y guardado en la base de datos', 'success');
+        loadTenantBots();
+    } catch (e) { showToast(e.message, 'error'); }
 }
 
 // ── API Keys ───────────────────────────────────────
@@ -1062,14 +1233,57 @@ function generateApiKey() {
 }
 
 // ── Integrations ───────────────────────────────────
-function disconnectIntegration(name) {
-    if (confirm(`¿Desconectar ${name}?`)) {
-        showToast(`${name} desconectado`, 'info');
+async function loadTenantIntegrations() {
+    const grid = document.getElementById('tenantIntegrationsGrid');
+    if (!grid) return;
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    if (!tenantId || !token) return;
+    try {
+        const res = await fetch(`${API_ROOT}/api/empresa/integrations?tenant=${encodeURIComponent(tenantId)}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las integraciones');
+        const list = data.integraciones || [];
+        if (!list.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">Sin integraciones disponibles.</div>';
+            return;
+        }
+        grid.innerHTML = list.map(item => {
+            const nombre = tdEsc(item.nombre);
+            const desc = tdEsc(item.descripcion || '');
+            const key = tdEsc(item.key);
+            return `<div class="integration-card ${item.enabled ? 'connected' : ''}">
+                <i class="${tdEsc(item.icono || 'fas fa-plug')}" style="font-size:32px;color:${item.enabled ? 'var(--green)' : 'var(--gray)'};margin-bottom:8px;"></i>
+                <div style="font-weight:600;color:var(--white);">${nombre}</div>
+                <div style="font-size:11px;color:var(--gray);margin-top:4px;min-height:30px;">${desc}</div>
+                <div style="font-size:11px;color:${item.enabled ? 'var(--green)' : 'var(--gray)'};margin-top:4px;"><i class="fas ${item.enabled ? 'fa-check-circle' : 'fa-circle-minus'}"></i> ${item.enabled ? 'Conectada' : 'Sin conectar'}</div>
+                <button class="btn btn-ghost btn-xs" style="margin-top:8px;width:100%;justify-content:center;" data-integration-key="${key}" data-next-enabled="${item.enabled ? 'false' : 'true'}"><i class="fas ${item.enabled ? 'fa-unlink' : 'fa-link'}"></i> ${item.enabled ? 'Desconectar' : 'Conectar'}</button>
+            </div>`;
+        }).join('');
+        grid.querySelectorAll('[data-integration-key]').forEach(btn => {
+            btn.addEventListener('click', () => toggleTenantIntegration(btn.dataset.integrationKey, btn.dataset.nextEnabled === 'true'));
+        });
+    } catch (e) {
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:24px;">${tdEsc(e.message)}</div>`;
     }
 }
 
-function connectNewIntegration() {
-    showToast('Abriendo catálogo de integraciones...', 'info');
+async function toggleTenantIntegration(key, enabled) {
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    try {
+        const res = await fetch(`${API_ROOT}/api/empresa/integrations/${encodeURIComponent(key)}`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled, tenant: tenantId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo actualizar la integración');
+        showToast(enabled ? 'Integración conectada' : 'Integración desconectada', 'success');
+        loadTenantIntegrations();
+    } catch (e) { showToast(e.message, 'error'); }
 }
 
 // ── Billing ────────────────────────────────────────
@@ -1087,8 +1301,7 @@ function openCurrentDocument(template) {
 }
 
 async function loadBillingDocuments() {
-    const params = new URLSearchParams(window.location.search);
-    const tenant = params.get('id') || params.get('tenant');
+    const tenant = tdTenantId();
     const token = localStorage.getItem('token');
     if (!tenant || !token) return;
     currentBillingDocuments.tenant = tenant;
@@ -1120,15 +1333,16 @@ async function loadBillingDocuments() {
             history.innerHTML = invoices.length ? invoices.map(invoice => `
                 <div class="billing-history-item">
                     <div>
-                        <div style="font-weight:600;color:var(--white);">Factura #${invoice.correlativo || invoice.id}</div>
-                        <div style="font-size:11px;color:var(--gray);">${invoice.created_at ? new Date(invoice.created_at).toLocaleDateString('es-HN') : 'Sin fecha'} · ${invoice.estado || 'emitida'}</div>
+                        <div style="font-weight:600;color:var(--white);">Factura #${tdEsc(invoice.correlativo || invoice.id)}</div>
+                        <div style="font-size:11px;color:var(--gray);">${invoice.created_at ? new Date(invoice.created_at).toLocaleDateString('es-HN') : 'Sin fecha'} · ${tdEsc(invoice.estado || 'emitida')}</div>
                     </div>
                     <div style="text-align:right;">
                         <div style="font-weight:700;color:var(--accent);">${money(invoice.total)}</div>
-                        <div style="font-size:11px;color:var(--green);"><i class="fas fa-check"></i> ${invoice.estado || 'Emitida'}</div>
+                        <div style="font-size:11px;color:var(--green);"><i class="fas fa-check"></i> ${tdEsc(invoice.estado || 'Emitida')}</div>
                     </div>
-                    <button class="btn btn-ghost btn-xs" onclick="openDocumentById('factura.html', '${invoice.id}')"><i class="fas fa-file-invoice"></i></button>
+                    <button class="btn btn-ghost btn-xs" data-doc-id="${tdEsc(invoice.id)}"><i class="fas fa-file-invoice"></i></button>
                 </div>`).join('') : '<div style="padding:16px;color:var(--gray);">No hay facturas registradas para este tenant.</div>';
+            history.querySelectorAll('[data-doc-id]').forEach(b => b.addEventListener('click', () => openDocumentById('factura.html', b.dataset.docId)));
         }
         ['viewInvoiceBtn', 'viewReceiptBtn', 'viewCreditNoteBtn'].forEach((id, index) => {
             const button = document.getElementById(id);
@@ -1146,20 +1360,11 @@ function openDocumentById(template, id) {
 }
 
 function updatePayment() {
-    openModal('addPaymentModal');
-}
-
-function editPaymentMethod() {
-    showToast('Editando método de pago...', 'info');
-}
-
-function addPaymentMethod() {
-    closeModal('addPaymentModal');
-    showToast('Método de pago agregado', 'success');
+    window.location.href = 'billing_plans.html?tenant=' + encodeURIComponent(tdTenantId());
 }
 
 function viewPlans() {
-    showToast('Abriendo catálogo de planes...', 'info');
+    window.location.href = 'billing_plans.html?tenant=' + encodeURIComponent(tdTenantId());
 }
 
 // ── Logs ───────────────────────────────────────────
@@ -1173,14 +1378,89 @@ function filterLogs() {
 }
 
 // ── Settings ───────────────────────────────────────
-function saveSettings() {
-    showToast('Configuración guardada', 'success');
+async function saveSettings() {
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    if (!tenantId || !token) { showToast('Sesión o tenant no disponible', 'error'); return; }
+    const nombre_empresa = document.getElementById('settName')?.value.trim() || '';
+    const dominio = document.getElementById('settDomain')?.value.trim() || '';
+    const idioma = document.getElementById('settLang')?.value || '';
+    const zona_horaria = document.getElementById('settTimezone')?.value || '';
+    if (!nombre_empresa) { showToast('Ingresa el nombre de la empresa', 'error'); return; }
+    const btn = event?.target;
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...'; }
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre_empresa, dominio, idioma, zona_horaria })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        const nameEl = document.getElementById('tenant-name');
+        const nameDisplay = document.getElementById('tenantNameDisplay');
+        if (nameEl) nameEl.textContent = nombre_empresa;
+        if (nameDisplay) nameDisplay.textContent = nombre_empresa;
+        const domainEl = document.getElementById('tenant-domain');
+        if (domainEl && dominio) domainEl.textContent = dominio;
+        showToast('Configuración guardada en la base de datos', 'success');
+    } catch (e) {
+        showToast('Error: ' + e.message, 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
 }
 
 function resetSettings() {
-    if (confirm('¿Restaurar configuración predeterminada?')) {
-        showToast('Configuración restaurada', 'info');
+    if (confirm('¿Descartar los cambios no guardados y recargar los datos del tenant?')) {
+        window.location.reload();
     }
+}
+
+async function uploadTenantImage(kind, file) {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        showToast('Formato no permitido. Usa PNG, JPG o WEBP.', 'error');
+        return;
+    }
+    if (file.size > 2 * 1024 * 1024) { showToast('La imagen debe pesar como máximo 2MB.', 'error'); return; }
+    const tenantId = tdTenantId();
+    const token = localStorage.getItem('token');
+    if (!tenantId || !token) { showToast('Sesión o tenant no disponible', 'error'); return; }
+    try {
+        const imageBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+            reader.readAsDataURL(file);
+        });
+        const upRes = await fetch(`${API_ROOT}/api/upload-image`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageBase64, filename: file.name, contentType: file.type })
+        });
+        const upData = await upRes.json().catch(() => ({}));
+        if (!upRes.ok) throw new Error(upData.error || 'No se pudo subir la imagen');
+        const field = kind === 'logo' ? 'logo_url' : 'banner_url';
+        const saveRes = await fetch(`${API_ROOT}/api/tenants/${encodeURIComponent(tenantId)}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [field]: upData.url })
+        });
+        const saveData = await saveRes.json().catch(() => ({}));
+        if (!saveRes.ok) throw new Error(saveData.error || 'No se pudo guardar la imagen');
+        if (kind === 'logo') {
+            const prev = document.getElementById('tenantLogoPreview');
+            if (prev) prev.innerHTML = `<img src="${tdEsc(upData.url)}" alt="Logo" style="width:100%;height:100%;object-fit:cover;">`;
+        } else {
+            const prev = document.getElementById('tenantBannerPreview');
+            if (prev) { prev.style.backgroundImage = `url('${tdEsc(upData.url)}')`; prev.innerHTML = ''; }
+            const headerBg = document.querySelector('.tenant-header-bg');
+            if (headerBg) headerBg.style.backgroundImage = `url('${tdEsc(upData.url)}')`;
+        }
+        showToast(kind === 'logo' ? 'Logo actualizado' : 'Banner actualizado', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
 }
 
 async function confirmDelete() {
@@ -1267,6 +1547,12 @@ document.addEventListener('DOMContentLoaded', () => {
     loadTenantActivity();
     loadTenantLogs();
     loadApiKeys();
+    loadTenantBots();
+    loadTenantIntegrations();
+    const logoInput = document.getElementById('tenantLogoInput');
+    if (logoInput) logoInput.addEventListener('change', e => uploadTenantImage('logo', e.target.files[0]));
+    const bannerInput = document.getElementById('tenantBannerInput');
+    if (bannerInput) bannerInput.addEventListener('change', e => uploadTenantImage('banner', e.target.files[0]));
     const token = localStorage.getItem('token');
     if (!token) {
         console.warn('⚠️ No se encontró token.');
@@ -1310,6 +1596,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const planEl = document.getElementById('tenant-plan');
             if (planEl) planEl.textContent = preview.plan || 'Sin plan';
+            const billingBadge = document.getElementById('billingPlanBadge');
+            if (billingBadge) billingBadge.textContent = 'Plan · ' + (preview.plan || 'Sin plan');
+            const settName = document.getElementById('settName');
+            if (settName) settName.value = preview.name || '';
+            const settDomain = document.getElementById('settDomain');
+            if (settDomain) settDomain.value = preview.domain || '';
+            const settTz = document.getElementById('settTimezone');
+            if (settTz && detail.timezone) settTz.value = detail.timezone;
+            const logoPrev = document.getElementById('tenantLogoPreview');
+            if (logoPrev && preview.logo) logoPrev.innerHTML = `<img src="${tdEsc(preview.logo)}" alt="Logo" style="width:100%;height:100%;object-fit:cover;">`;
+            const bannerPrev = document.getElementById('tenantBannerPreview');
+            if (bannerPrev && preview.banner) { bannerPrev.style.backgroundImage = `url('${tdEsc(preview.banner)}')`; bannerPrev.innerHTML = ''; }
             const regEl = document.getElementById('tenant-registered');
             if (regEl && detail.createdAt) {
                 regEl.textContent = new Date(detail.createdAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' });

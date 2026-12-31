@@ -35,12 +35,13 @@
       var ini = initialsFrom(u.nombre || u.email || '');
       var rol = esc(u.rol || 'Empleado');
       var last = lastLoginLabel(u.lastActivity || u.last_login || u.ultimo_acceso || null);
+      var active = u.activo !== false && String(u.status || u.estado || 'active').toLowerCase() !== 'suspended';
       return '<tr>' +
         '<td><div class="user-info-cell"><div class="user-avatar-sm">' + ini + '</div><div><div class="user-name-cell">' + name + '</div><div class="user-email-cell">' + email + '</div></div></div></td>' +
         '<td><span class="role-badge ' + String(rol).toLowerCase() + '">' + rol + '</span></td>' +
-        '<td><span style="color:var(--green);font-size:12px;"><i class="fas fa-circle" style="width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-right:4px;"></i>Activo</span></td>' +
+        '<td><span style="color:' + (active ? 'var(--green)' : 'var(--red)') + ';font-size:12px;"><i class="fas fa-circle" style="width:6px;height:6px;border-radius:50%;background:' + (active ? 'var(--green)' : 'var(--red)') + ';display:inline-block;margin-right:4px;"></i>' + (active ? 'Activo' : 'Suspendido') + '</span></td>' +
         '<td>' + last + '</td>' +
-        '<td><button class="btn btn-ghost btn-xs"><i class="fas fa-edit"></i></button><button class="btn btn-danger btn-xs"><i class="fas fa-trash"></i></button></td>' +
+        '<td><a class="btn btn-ghost btn-xs" href="usuarios.html" title="Gestionar en Usuarios"><i class="fas fa-user-gear"></i></a></td>' +
         '</tr>';
     }).join('');
   }
@@ -65,18 +66,23 @@
   function loadBots() {
     var grid = byId('tenantBotsGrid');
     if (!grid) return;
-    fetch('/api/automation', { headers: headers })
+    var url = isRoot && tenantId
+      ? '/api/tenants/' + encodeURIComponent(tenantId) + '/bots'
+      : '/api/automation';
+    fetch(url, { headers: headers })
       .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
       .then(function (data) {
         var bots = [];
         if (data && Array.isArray(data.bots)) bots = data.bots;
+        else if (data && Array.isArray(data.agents)) bots = data.agents;
         else if (data && Array.isArray(data.rules)) bots = data.rules;
         var stat = byId('statBots'); if (stat) stat.textContent = bots.length;
         if (!bots.length) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">Sin automatizaciones registradas</div>'; return; }
         grid.innerHTML = bots.map(function (b) {
           var name = esc(b.nombre || b.name || 'Bot sin nombre');
           var desc = esc(b.descripcion || b.description || '');
-          return '<div class="bot-card"><div class="bot-card-header"><div class="bot-icon"><i class="fas fa-robot"></i></div><span class="bot-status running"><i class="fas fa-play"></i> Activo</span></div><div class="bot-name">' + name + '</div><div class="bot-desc">' + desc + '</div></div>';
+          var activo = String(b.estado || 'activo').toLowerCase() === 'activo';
+          return '<div class="bot-card"><div class="bot-card-header"><div class="bot-icon"><i class="fas fa-robot"></i></div><span class="bot-status ' + (activo ? 'running' : 'idle') + '"><i class="fas ' + (activo ? 'fa-play' : 'fa-pause') + '"></i> ' + (activo ? 'Activo' : 'Inactivo') + '</span></div><div class="bot-name">' + name + '</div><div class="bot-desc">' + desc + '</div></div>';
         }).join('');
       })
       .catch(function () { if (grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--gray);padding:24px;">No hay datos de automatizacion disponibles</div>'; });
@@ -86,12 +92,12 @@
     var logo = byId('tenantLogo');
     var name = (byId('tenant-name') || {}).textContent || '';
     if (logo) logo.textContent = initialsFrom(name);
-    var co = byId('settingsCompanyName');
-    var dm = byId('settingsDomain');
+    var co = byId('settingsCompanyName') || byId('settName');
+    var dm = byId('settingsDomain') || byId('settDomain');
     var tn = (byId('tenantNameDisplay') || {}).textContent || '';
     var td = (byId('tenant-domain') || {}).textContent || '';
-    if (co && tn && tn !== 'Cargando...') co.value = tn;
-    if (dm && td && td !== '...') dm.value = td;
+    if (co && tn && tn !== 'Cargando...' && !co.value) co.value = tn;
+    if (dm && td && td !== '...' && !dm.value) dm.value = td;
   }
 
   document.addEventListener('DOMContentLoaded', function () {

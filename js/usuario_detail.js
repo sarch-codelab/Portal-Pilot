@@ -328,53 +328,83 @@ function renderProfile(user) {
 
     const suspendUserNameEl = document.getElementById('suspendUserName');
     if (suspendUserNameEl) suspendUserNameEl.textContent = `${user.nombre} ${user.apellido}`;
+
+    const sec2fa = document.getElementById('security2fa');
+    if (sec2fa) sec2fa.textContent = (user.twoFactor || user.two_factor_enabled) ? 'Activo' : 'Inactivo';
+    const secScore = document.getElementById('securityScore');
+    if (secScore) secScore.textContent = (user.status === 'suspended') ? 'Cuenta suspendida' : '—';
 }
 
 async function initProfilePage() {
     if (!profileUserId) { showToast('Falta el identificador del usuario.', 'error'); return; }
     const user = await fetchUserProfile(profileUserId);
     if (user) renderProfile(user);
+    loadUserSessions(profileUserId);
+    loadUserApiKeys();
 }
 
 initProfilePage();
 
 // ── Admin Actions ──────────────────────────────────
-function impersonateUser() {
-    showToast('La suplantación de usuarios no está habilitada.', 'warning');
+async function impersonateUser() {
+    if (!profileUserId) { showToast('Usuario no identificado', 'error'); return; }
+    const token = localStorage.getItem('token');
+    if (!token) { showToast('Sesión no válida', 'error'); return; }
+    if (!confirm('¿Iniciar sesión como este usuario? Se guardará la sesión actual como referencia.')) return;
+    try {
+        const res = await fetch(`${API_ROOT}/api/users/${encodeURIComponent(profileUserId)}/impersonate`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo suplantar al usuario');
+        if (data.token) {
+            localStorage.setItem('token', data.token);
+            if (data.user) {
+                localStorage.setItem('userRole', data.user.rol || '');
+                localStorage.setItem('empresaCodigo', data.user.empresa_codigo || data.user.tenant || '');
+                if (data.user.empresa_nombre) localStorage.setItem('empresaNombre', data.user.empresa_nombre);
+            }
+            showToast(data.message || 'Sesión de suplantación iniciada', 'success');
+            setTimeout(() => { window.location.href = 'dashboard.html'; }, 700);
+        }
+    } catch (err) { showToast(err.message, 'error'); }
 }
 
-function executeReset() {
-    const method = document.getElementById('resetMethod').value;
-    const force = document.getElementById('forceChange').checked;
-
-    showToast('Usa Recuperar contraseña desde Login para cambiar credenciales.', 'warning');
-}
-
-// Suspend modal validation
-const suspendReason = document.getElementById('suspendReason');
-if (suspendReason) {
-    suspendReason.addEventListener('change', function () {
-        const btnSuspend = document.getElementById('btnSuspend');
-        if (btnSuspend) btnSuspend.disabled = !this.value;
-    });
-}
-
-function executeSuspend() {
+async function executeSuspend() {
     const reason = document.getElementById('suspendReason').value;
-    const notes = document.getElementById('suspendNotes').value;
-
+    const notes = document.getElementById('suspendNotes').value.trim();
     if (!reason) { showToast('Selecciona un motivo de suspensión', 'error'); return; }
-
-    showToast('Suspensión disponible desde Gestión de Usuarios.', 'warning');
+    if (!profileUserId) { showToast('Usuario no identificado', 'error'); return; }
+    const token = localStorage.getItem('token');
+    if (!token) { showToast('Sesión no válida', 'error'); return; }
+    const btn = document.getElementById('btnSuspend');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_ROOT}/api/users/${encodeURIComponent(profileUserId)}`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'suspended', reason, notas: notes })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo suspender al usuario');
+        closeModal('suspendModal');
+        showToast('Cuenta suspendida correctamente', 'success');
+        if (currentUserData) currentUserData.status = 'suspended';
+        const badge = document.getElementById('profileStatusBadge');
+        if (badge) { badge.className = 'status-badge offline'; badge.textContent = '● Suspendido'; }
+        setTimeout(() => window.location.reload(), 800);
+    } catch (err) {
+        showToast(err.message, 'error');
+        if (btn) btn.disabled = false;
+    }
 }
 
 async function generateApiKey() {
     const name = document.getElementById('apiKeyName').value.trim();
     if (!name) { showToast('Ingresa un nombre para la clave', 'error'); return; }
-
     const token = localStorage.getItem('token');
     if (!token) { showToast('Sesión no válida. Inicia sesión nuevamente.', 'error'); return; }
-
     try {
         const response = await fetch(`${API_ROOT}/api/tenant/apikeys`, {
             method: 'POST',
@@ -383,91 +413,171 @@ async function generateApiKey() {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'No se pudo crear la clave API');
-        const newKey = data.clave || data.key?.clave;
+        const newKey = data.clave || (data.key && data.key.clave);
         if (!newKey) throw new Error('El servidor no devolvió la clave API');
-
-    closeModal('createApiKeyModal');
-
-    const keyModal = document.createElement('div');
-    keyModal.className = 'modal-overlay active';
-    keyModal.innerHTML = `
-        <div class="modal">
-            <div class="modal-header">
-                <div class="modal-title"><i class="fas fa-key" style="color:var(--green);margin-right:8px;"></i>Clave Generada</div>
-                <button class="modal-close" onclick="this.closest('.modal-overlay').remove()"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="modal-body" style="text-align:center;">
-                <p style="font-size:13px;color:var(--gray);margin-bottom:16px;">Guarda esta clave en un lugar seguro. <strong>No se volverá a mostrar.</strong></p>
-                <div style="background:var(--card2);padding:12px;border-radius:8px;font-family:monospace;font-size:12px;color:var(--cyan);margin-bottom:16px;word-break:break-all;">${newKey}</div>
-                <button class="btn btn-acc btn-sm" onclick="navigator.clipboard.writeText('${newKey}');showToast('✓ Clave copiada','success');this.closest('.modal-overlay').remove();"><i class="fas fa-copy"></i> Copiar y Cerrar</button>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(keyModal);
-    keyModal.addEventListener('click', e => { if (e.target === keyModal) keyModal.remove(); });
-
-    showToast('✓ Nueva clave API generada', 'success');
-    document.getElementById('apiKeyName').value = '';
-    document.getElementById('apiKeyPerms').selectedIndex = 2;
-    document.getElementById('apiKeyExpiry').value = '';
+        closeModal('createApiKeyModal');
+        const safeKey = String(newKey).replace(/[^a-zA-Z0-9_\-]/g, '');
+        const keyModal = document.createElement('div');
+        keyModal.className = 'modal-overlay active';
+        keyModal.innerHTML = `
+            <div class="modal">
+                <div class="modal-header">
+                    <div class="modal-title"><i class="fas fa-key" style="color:var(--green);margin-right:8px;"></i>Clave Generada</div>
+                    <button class="modal-close"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="modal-body" style="text-align:center;">
+                    <p style="font-size:13px;color:var(--gray);margin-bottom:16px;">Guarda esta clave en un lugar seguro. <strong>No se volverá a mostrar.</strong></p>
+                    <div style="background:var(--card2);padding:12px;border-radius:8px;font-family:monospace;font-size:12px;color:var(--cyan);margin-bottom:16px;word-break:break-all;">${safeKey}</div>
+                    <button class="btn btn-acc btn-sm" id="copyNewKeyBtn"><i class="fas fa-copy"></i> Copiar y Cerrar</button>
+                </div>
+            </div>`;
+        document.body.appendChild(keyModal);
+        keyModal.querySelector('.modal-close').addEventListener('click', () => keyModal.remove());
+        keyModal.addEventListener('click', e => { if (e.target === keyModal) keyModal.remove(); });
+        keyModal.querySelector('#copyNewKeyBtn').addEventListener('click', () => {
+            navigator.clipboard.writeText(safeKey).then(() => showToast('✓ Clave copiada', 'success')).catch(() => {});
+            keyModal.remove();
+        });
+        showToast('✓ Nueva clave API generada', 'success');
+        document.getElementById('apiKeyName').value = '';
+        if (document.getElementById('apiKeyPerms')) document.getElementById('apiKeyPerms').selectedIndex = 2;
+        if (document.getElementById('apiKeyExpiry')) document.getElementById('apiKeyExpiry').value = '';
+        loadUserApiKeys();
     } catch (error) {
         showToast(error.message || 'No se pudo crear la clave API.', 'error');
     }
 }
 
-function saveNote() {
-    const type = document.getElementById('noteType').value;
-    const content = document.getElementById('noteContent').value.trim();
-    const internal = document.getElementById('noteInternal').checked;
-
-    if (!content) { showToast('Escribe el contenido de la nota', 'error'); return; }
-
-    setTimeout(() => {
-        closeModal('notesModal');
-        showToast('✓ Nota de administrador guardada', 'success');
-        document.getElementById('noteContent').value = '';
-        document.getElementById('noteType').selectedIndex = 0;
-    }, 800);
-}
-
 function endSession(sessionId) {
-    if (confirm('¿Cerrar esta sesión?')) {
-        setTimeout(() => {
-            showToast('Sesión cerrada', 'success');
-            event.target.closest('.device-item')?.remove();
-        }, 500);
-    }
+    if (!sessionId) { showToast('Sesión no identificada', 'error'); return; }
+    if (!confirm('¿Cerrar esta sesión?')) return;
+    const token = localStorage.getItem('token');
+    fetch(`${API_ROOT}/api/empresa/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    }).then(res => {
+        if (!res.ok) throw new Error('No se pudo cerrar la sesión');
+        showToast('Sesión cerrada', 'success');
+        loadUserSessions(profileUserId);
+    }).catch(err => showToast(err.message, 'error'));
 }
 
 function endAllSessions() {
-    if (confirm('¿Cerrar TODAS las sesiones activas excepto la actual?')) {
-        setTimeout(() => {
-            document.querySelectorAll('.device-item:not(.current)').forEach(el => el.remove());
-            showToast('✓ Todas las sesiones cerradas', 'success');
-        }, 800);
-    }
+    if (!profileUserId) { showToast('Usuario no identificado', 'error'); return; }
+    if (!confirm('¿Cerrar TODAS las sesiones activas de este usuario?')) return;
+    const token = localStorage.getItem('token');
+    fetch(`${API_ROOT}/api/users/${encodeURIComponent(profileUserId)}/revoke-sessions`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+    }).then(res => {
+        if (!res.ok) throw new Error('No se pudieron cerrar las sesiones');
+        showToast('✓ Todas las sesiones cerradas', 'success');
+        loadUserSessions(profileUserId);
+    }).catch(err => showToast(err.message, 'error'));
 }
 
 function copyApiKey(key) {
     navigator.clipboard.writeText(key).then(() => {
         showToast('✓ Clave copiada al portapapeles', 'success');
-    });
+    }).catch(() => showToast('No se pudo copiar', 'error'));
 }
 
 function revokeApiKey(keyId) {
-    if (confirm('¿Revocar esta clave API?')) {
-        setTimeout(() => {
-            event.target.closest('.api-key-item')?.remove();
-            showToast('✓ Clave API revocada', 'success');
-        }, 600);
+    if (!keyId) return;
+    if (!confirm('¿Revocar esta clave API?')) return;
+    const token = localStorage.getItem('token');
+    fetch(`${API_ROOT}/api/tenant/apikeys/${encodeURIComponent(keyId)}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    }).then(res => {
+        if (!res.ok) throw new Error('No se pudo revocar la clave');
+        showToast('✓ Clave API revocada', 'success');
+        loadUserApiKeys();
+    }).catch(err => showToast(err.message, 'error'));
+}
+
+async function loadUserSessions(userId) {
+    const list = document.getElementById('sessionsList');
+    if (!list || !userId) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+        const res = await fetch(`${API_ROOT}/api/users/${encodeURIComponent(userId)}/sessions`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las sesiones');
+        const sessions = data.sessions || [];
+        const sessStat = document.getElementById('securitySessions');
+        const devStat = document.getElementById('securityDevices');
+        if (sessStat) sessStat.textContent = String(sessions.filter(x => x.isActive).length);
+        if (devStat) devStat.textContent = String(new Set(sessions.map(x => x.deviceName)).size);
+        if (!sessions.length) {
+            list.innerHTML = '<div class="empty-state">Sin sesiones registradas para este usuario.</div>';
+            return;
+        }
+        list.innerHTML = sessions.map(s => `
+            <div class="device-item ${s.isCurrent ? 'current' : ''}">
+                <div class="device-icon"><i class="fas ${s.deviceType === 'mobile' ? 'fa-mobile-alt' : 'fa-desktop'}"></i></div>
+                <div class="device-info">
+                    <div class="device-name">${String(s.deviceName || 'Dispositivo').replace(/</g, '&lt;')}</div>
+                    <div class="device-meta">${s.ip ? String(s.ip).replace(/</g, '&lt;') : 'IP no registrada'} · ${s.lastActivity ? new Date(s.lastActivity).toLocaleString('es-ES') : 'Sin actividad'}</div>
+                </div>
+                <div class="device-status ${s.isActive ? 'active' : 'inactive'}">${s.isActive ? 'Activa' : (s.revocada ? 'Revocada' : 'Inactiva')}</div>
+                ${s.isCurrent ? '<span class="current-badge">Actual</span>' : `<button class="btn btn-ghost btn-xs" data-session-id="${String(s.id).replace(/"/g, '&quot;')}">Cerrar</button>`}
+            </div>`).join('');
+        list.querySelectorAll('[data-session-id]').forEach(b => b.addEventListener('click', () => endSession(b.dataset.sessionId)));
+    } catch (err) {
+        list.innerHTML = `<div class="empty-state">${String(err.message || 'No se pudieron cargar las sesiones').replace(/</g, '&lt;')}</div>`;
     }
 }
 
-function exportUserData() {
-    showToast('Generando archivo con datos del usuario (GDPR compliant)...', 'info');
-    setTimeout(() => {
-        showToast('✓ Exportación completada. Descarga iniciada.', 'success');
-    }, 2000);
+async function loadUserApiKeys() {
+    const list = document.getElementById('userApiKeysList');
+    if (!list) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+        const res = await fetch(`${API_ROOT}/api/tenant/apikeys`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las claves API');
+        const keys = data.keys || [];
+        if (!keys.length) {
+            list.innerHTML = '<div style="padding:12px;color:var(--gray);font-size:13px;">Sin claves API creadas.</div>';
+            return;
+        }
+        list.innerHTML = keys.map(k => {
+            const clave = String(k.clave || '');
+            const masked = clave.length > 14 ? clave.slice(0, 10) + '••••••' + clave.slice(-4) : clave;
+            return `<div class="api-key-item" data-key-id="${String(k.id).replace(/"/g, '&quot;')}">
+                <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;color:var(--white);font-size:13px;">${String(k.nombre || 'Clave').replace(/</g, '&lt;')}</div>
+                    <div style="font-family:monospace;font-size:11px;color:var(--cyan);word-break:break-all;">${masked.replace(/</g, '&lt;')}</div>
+                </div>
+                <button class="btn btn-ghost btn-xs" data-copy-key="${clave.replace(/"/g, '&quot;')}"><i class="fas fa-copy"></i></button>
+                <button class="btn btn-danger btn-xs" data-revoke-key="${String(k.id).replace(/"/g, '&quot;')}"><i class="fas fa-trash"></i></button>
+            </div>`;
+        }).join('');
+        list.querySelectorAll('[data-copy-key]').forEach(b => b.addEventListener('click', () => copyApiKey(b.dataset.copyKey)));
+        list.querySelectorAll('[data-revoke-key]').forEach(b => b.addEventListener('click', () => revokeApiKey(b.dataset.revokeKey)));
+    } catch (err) {
+        list.innerHTML = `<div style="padding:12px;color:var(--red);font-size:13px;">${String(err.message).replace(/</g, '&lt;')}</div>`;
+    }
+}
+
+async function exportUserData() {
+    if (!profileUserId) { showToast('Usuario no identificado', 'error'); return; }
+    try {
+        const user = await fetchUserProfile(profileUserId);
+        if (!user) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(user, null, 2)], { type: 'application/json' }));
+        a.download = 'usuario_' + profileUserId.slice(0, 12) + '.json';
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+        showToast('Datos del usuario exportados', 'success');
+    } catch (err) { showToast('No se pudo exportar: ' + err.message, 'error'); }
 }
 
 function printProfile() {

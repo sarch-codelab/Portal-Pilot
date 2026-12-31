@@ -152,7 +152,7 @@ function refreshPreview() {
   const f = leerForm();
   const html = (f.html || '')
     .replace(/\{\{\s*nombre\s*\}\}/gi, 'Adriana Rodríguez')
-    .replace(/\{\{\s*empresa\s*\}\}/gi, 'tenant_demo')
+    .replace(/\{\{\s*empresa\s*\}\}/gi, (localStorage.getItem('empresaNombre') || localStorage.getItem('empresaCodigo') || 'Tu Empresa'))
     .replace(/\{\{\s*email\s*\}\}/gi, 'destinatario@correo.com')
     .replace(/\{\{\s*unsubscribe_url\s*\}\}/gi, 'https://portal-pilot.vercel.app/api/public/campana/unsubscribe/TOKEN');
   renderPreview('<base target="_blank">' + html);

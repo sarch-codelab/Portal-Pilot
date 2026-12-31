@@ -2416,11 +2416,10 @@ app.post('/api/bots/autoscaling/execute', authenticate, requireRoot, async (req,
     if (!botId || !['scale_up', 'scale_down'].includes(accion)) {
       return res.status(400).json({ error: 'botId y accion (scale_up/scale_down) requeridos' });
     }
-    // Aquí iría la lógica real de escalado (K8s, PM2, etc.)
-    // Por ahora solo log y respuesta simulada
-    const instancia = accion === 'scale_up' ? 'Nueva instancia creada' : 'Instancia terminada';
-    await registrarAuditoria('ROOT', 'bot_autoscaling', `Auto-scaling ${accion} para bot ${botId}`, 'bots', req.user.email, req);
-    res.json({ ok: true, message: `${instancia} para bot ${botId}`, timestamp: new Date().toISOString() });
+    // No hay orquestador de contenedores conectado todavía. Se rechaza la
+    // solicitud de forma explícita en vez de simular que se creó una instancia.
+    await registrarAuditoria('ROOT', 'bot_autoscaling', `Solicitud ${accion} para bot ${botId} rechazada: orquestador no configurado`, 'bots', req.user.email, req);
+    return res.status(501).json({ error: 'Auto-scaling no está conectado a un orquestador real. No se creó ni terminó ninguna instancia.', code: 'ORCHESTRATOR_NOT_CONFIGURED' });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -4665,7 +4664,7 @@ app.put('/api/tenants/:id', authenticate, requireTenantAdmin, async (req, res) =
 async function handleTenantUpdate(req, res) {
   try {
     const { id } = req.params;
-    const { plan, estado, nombre_empresa, dominio, pais, zona_horaria, rtn, telefono, direccion, email_facturacion, moneda, formato_fecha, idioma } = req.body;
+    const { plan, estado, nombre_empresa, dominio, pais, zona_horaria, rtn, telefono, direccion, email_facturacion, moneda, formato_fecha, idioma, logo_url, banner_url } = req.body;
     if (!assertTenantAccess(req, id)) {
       return res.status(403).json({ error: 'No tienes permiso para modificar este tenant.' });
     }
@@ -4697,6 +4696,8 @@ async function handleTenantUpdate(req, res) {
       if (rtn !== undefined) supaUpdate.rtn = String(rtn).slice(0, 40);
       if (telefono !== undefined) supaUpdate.telefono = String(telefono).slice(0, 40);
       if (direccion !== undefined) supaUpdate.direccion = String(direccion).slice(0, 500);
+      if (logo_url !== undefined) supaUpdate.logo_url = logo_url ? String(logo_url).slice(0, 1000) : null;
+      if (banner_url !== undefined) supaUpdate.banner_url = banner_url ? String(banner_url).slice(0, 1000) : null;
       if (Object.keys(supaUpdate).length > 0) {
         const { error: upErr } = await supabase.from('tenants').update(supaUpdate).eq('codigo', id);
         if (upErr) {
@@ -11528,8 +11529,8 @@ app.put('/api/empresa/profile', authenticate, requireTenantAdmin, (req, res) => 
 app.get('/api/auditoria/tenant', authenticate, requireTenantAdmin, async (req, res) => {
   if (!requireSupabase(res)) return;
   try {
-    const tenant = normalizeTenantCode(getTenantCode(req));
-    const limit = Math.min(parseInt(req.query.limit, 10) || 100, 500);
+    const tenant = normalizeTenantCode(isRootUser(req) && req.query.tenant ? req.query.tenant : getTenantCode(req));
+    const limit = Math.min(parseInt(req.query.limit, 10) || 500, 500);
     const { data, error } = await supabase.from('auditoria')
       .select('id, accion, descripcion, tipo, usuario, ip, created_at')
       .eq('empresa_codigo', tenant)
@@ -11570,7 +11571,7 @@ const INTEGRACION_CATALOGO = Object.freeze({
 app.get('/api/empresa/integrations', authenticate, requireTenantAdmin, async (req, res) => {
   if (!requireSupabase(res)) return;
   try {
-    const tenant = normalizeTenantCode(getTenantCode(req));
+    const tenant = normalizeTenantCode(isRootUser(req) && req.query.tenant ? req.query.tenant : getTenantCode(req));
     const { data, error } = await supabase.from('tenant_integrations')
       .select('integration_key, enabled, connected_at').eq('empresa_codigo', tenant);
     const estado = {};
@@ -11589,7 +11590,7 @@ app.get('/api/empresa/integrations', authenticate, requireTenantAdmin, async (re
 app.put('/api/empresa/integrations/:key', authenticate, requireTenantAdmin, async (req, res) => {
   if (!requireSupabase(res)) return;
   try {
-    const tenant = normalizeTenantCode(getTenantCode(req));
+    const tenant = normalizeTenantCode(isRootUser(req) && req.body?.tenant ? req.body.tenant : getTenantCode(req));
     const key = String(req.params.key || '').trim();
     const meta = INTEGRACION_CATALOGO[key];
     if (!meta) return res.status(404).json({ error: 'Integración desconocida.' });
@@ -12904,6 +12905,71 @@ app.get('/api/bots', authenticate, requireRoot, async (req, res) => {
   } catch (err) {
     return handleServerError(res, err);
   }
+});
+
+// ── Bots/automatizaciones de un tenant concreto (solo ROOT) ─────
+app.get('/api/tenants/:id/bots', authenticate, requireRoot, async (req, res) => {
+  if (!requireSupabase(res)) return;
+  try {
+    const tenant = normalizeTenantCode(req.params.id);
+    const { data, error } = await supabase
+      .from('automatizaciones')
+      .select('*')
+      .eq('empresa_codigo', tenant)
+      .order('created_at', { ascending: true });
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ bots: data || [] });
+  } catch (err) { return handleServerError(res, err); }
+});
+
+app.post('/api/tenants/:id/bots', authenticate, requireRoot, async (req, res) => {
+  if (!requireSupabase(res)) return;
+  try {
+    const tenant = normalizeTenantCode(req.params.id);
+    const b = req.body || {};
+    const nombre = String(b.nombre || '').trim();
+    if (!nombre) return res.status(400).json({ error: 'El nombre del bot es requerido' });
+    const { data, error } = await supabase.from('automatizaciones').insert([{
+      empresa_codigo: tenant,
+      nombre: nombre.slice(0, 150),
+      descripcion: String(b.descripcion || '').slice(0, 500),
+      icono: String(b.icono || 'fa-robot').slice(0, 40),
+      estado: 'activo',
+      tareas: 0,
+      exito: 100,
+      trigger_flow: String(b.trigger_flow || 'Manual (bajo demanda)').slice(0, 200),
+      accion: String(b.accion || '').slice(0, 200)
+    }]).select();
+    if (error) return res.status(500).json({ error: error.message });
+    const bot = Array.isArray(data) ? data[0] : data;
+    await registrarAuditoria(tenant, 'Bot creado', `Bot "${nombre}" creado por ROOT`, 'bots', req.user?.email || '', req);
+    return res.status(201).json({ bot });
+  } catch (err) { return handleServerError(res, err); }
+});
+
+app.patch('/api/tenants/:id/bots/:botId', authenticate, requireRoot, async (req, res) => {
+  if (!requireSupabase(res)) return;
+  try {
+    const tenant = normalizeTenantCode(req.params.id);
+    const update = { updated_at: new Date().toISOString() };
+    if (req.body?.nombre !== undefined) {
+      const nombre = String(req.body.nombre || '').trim();
+      if (!nombre) return res.status(400).json({ error: 'El nombre del bot es requerido' });
+      update.nombre = nombre.slice(0, 150);
+    }
+    if (req.body?.descripcion !== undefined) update.descripcion = String(req.body.descripcion || '').slice(0, 500);
+    if (req.body?.estado !== undefined) update.estado = req.body.estado === 'activo' ? 'activo' : 'inactivo';
+    const { data, error } = await supabase.from('automatizaciones')
+      .update(update)
+      .eq('id', req.params.botId)
+      .eq('empresa_codigo', tenant)
+      .select();
+    if (error) return res.status(500).json({ error: error.message });
+    const bot = Array.isArray(data) ? data[0] : data;
+    if (!bot) return res.status(404).json({ error: 'Bot no encontrado para este tenant' });
+    await registrarAuditoria(tenant, 'Bot actualizado', `Bot ${req.params.botId} actualizado por ROOT`, 'bots', req.user?.email || '', req);
+    return res.json({ bot });
+  } catch (err) { return handleServerError(res, err); }
 });
 
 // 🔧 FIX VERCEL: Exportación limpia para serverless

@@ -876,95 +876,81 @@ function showWidgetDetails(widgetType) {
   const modal = document.getElementById('widgetDetailModal');
   const title = document.getElementById('widgetDetailTitle');
   const content = document.getElementById('widgetDetailContent');
+  if (!modal || !title || !content) return;
+  const token = localStorage.getItem('token') || '';
+  const auth = { Authorization: 'Bearer ' + token };
+  const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const loading = '<div style="text-align:center;padding:24px;color:var(--gray);"><i class="fas fa-spinner fa-spin"></i> Consultando datos reales...</div>';
 
-  const details = {
-    'kpi-tenants': {
-      title: 'Detalle de Empresas',
-      icon: 'fa-building',
-      html: `
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-building"></i></div><div class="detail-label">Empresas Registradas</div><div class="detail-value" id="detailTenantCount">Cargando...</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-check-circle"></i></div><div class="detail-label">Estado</div><div class="detail-value" style="font-size:14px;color:var(--green);">Conectado a Supabase</div></div>
-        <div class="detail-card full"><div class="detail-label">Áreas Comerciales Soportadas</div>
-          <div class="detail-list">
-            <div class="detail-list-item"><span>Área Comercial</span><span>General</span></div>
-            <div class="detail-list-item"><span>Sector Retail (al por Menor)</span><span>Pulperías, Supermercados</span></div>
-            <div class="detail-list-item"><span>Base Tecnológica / Membresía</span><span>Clubes de compras</span></div>
-            <div class="detail-list-item"><span>Canal Tradicional</span><span>Mercaditos de barrio</span></div>
-            <div class="detail-list-item"><span>Canal Moderno</span><span>Grandes cadenas</span></div>
-          </div>
-        </div>`
-    },
-    'kpi-users': {
-      title: 'Detalle de Usuarios',
-      icon: 'fa-users',
-      html: `
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-users"></i></div><div class="detail-label">Total Registrados</div><div class="detail-value" id="detailUserCount">Cargando...</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-circle"></i></div><div class="detail-label">Estado</div><div class="detail-value" style="color:var(--green);font-size:14px;">Sistema Activo</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-user-plus"></i></div><div class="detail-label">Fuente de Datos</div><div class="detail-value" style="font-size:14px;">Supabase PostgreSQL</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-user-shield"></i></div><div class="detail-label">Roles Disponibles</div><div class="detail-value" style="font-size:14px;">Owner, Admin, User</div></div>`
-    },
-    'kpi-health': {
-      title: 'Panel de Base de Datos',
-      icon: 'fa-database',
-      html: `
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-database"></i></div><div class="detail-label">Motor</div><div class="detail-value" style="font-size:14px;">Supabase PostgreSQL</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-tachometer-alt"></i></div><div class="detail-label">Estado</div><div class="detail-value" style="color:var(--green);font-size:14px;">Operativo</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-shield-alt"></i></div><div class="detail-label">Seguridad</div><div class="detail-value" style="font-size:14px;">JWT + bcrypt</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-cloud"></i></div><div class="detail-label">Hosting</div><div class="detail-value" style="font-size:14px;">Vercel Edge</div></div>
-        <div class="detail-card full"><div class="detail-label">Componentes del Sistema</div>
-          <div class="detail-list">
-            <div class="detail-list-item"><span>Supabase PostgreSQL</span><span style="color:var(--green);">● Operativo</span></div>
-            <div class="detail-list-item"><span>Supabase Storage</span><span style="color:var(--green);">● Operativo</span></div>
-            <div class="detail-list-item"><span>API REST (Vercel Serverless)</span><span style="color:var(--green);">● Operativo</span></div>
-            <div class="detail-list-item"><span>Portal Pilot App (Expo)</span><span style="color:var(--green);">● Operativo</span></div>
-          </div>
-        </div>`
-    },
-    'services': {
-      title: 'Estado Detallado de Servicios',
-      icon: 'fa-heartbeat',
-      html: `
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-plug"></i></div><div class="detail-label">API REST</div><div class="detail-value" style="color:var(--green);font-size:14px;">99.98% uptime</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-database"></i></div><div class="detail-label">Supabase</div><div class="detail-value" style="color:var(--green);font-size:14px;">99.99% uptime</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-brain"></i></div><div class="detail-label">IA Groq</div><div class="detail-value" style="color:var(--green);font-size:14px;">99.90% uptime</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-link"></i></div><div class="detail-label">Auditoría</div><div class="detail-value" style="color:var(--green);font-size:14px;">99.50% uptime</div></div>`
-    },
-    'calendar': {
-      title: 'Todos los Eventos',
-      icon: 'fa-calendar',
-      html: `<div class="detail-card full"><div class="detail-label">Próximos 30 días</div><div class="detail-list" id="allEventsList"></div></div>`
-    },
-    'heatmap': {
-      title: 'Estadísticas de Actividad',
-      icon: 'fa-fire',
-      html: `
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-fire"></i></div><div class="detail-label">Estado General</div><div class="detail-value" style="font-size:14px;color:var(--green);">En línea</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-server"></i></div><div class="detail-label">Servidor</div><div class="detail-value" style="font-size:14px;">Vercel Edge</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-chart-line"></i></div><div class="detail-label">Uptime</div><div class="detail-value">100%</div></div>
-        <div class="detail-card"><div class="detail-icon"><i class="fas fa-bolt"></i></div><div class="detail-label">Región</div><div class="detail-value" style="font-size:14px;">IAD1 (US East)</div></div>`
-    }
+  const staticHtml = {
+    'kpi-tenants': `
+      <div class="detail-card"><div class="detail-icon"><i class="fas fa-building"></i></div><div class="detail-label">Empresas Registradas</div><div class="detail-value" id="detailTenantCount">Cargando...</div></div>
+      <div class="detail-card"><div class="detail-icon"><i class="fas fa-check-circle"></i></div><div class="detail-label">Fuente</div><div class="detail-value" style="font-size:14px;color:var(--green);">Supabase (tabla tenants)</div></div>`,
+    'kpi-users': `
+      <div class="detail-card"><div class="detail-icon"><i class="fas fa-users"></i></div><div class="detail-label">Total Registrados</div><div class="detail-value" id="detailUserCount">Cargando...</div></div>
+      <div class="detail-card"><div class="detail-icon"><i class="fas fa-user-shield"></i></div><div class="detail-label">Fuente</div><div class="detail-value" style="font-size:14px;">Supabase (tabla usuarios)</div></div>`,
+    'calendar': '<div class="detail-card full"><div class="detail-label">Próximos 30 días</div><div class="detail-list" id="allEventsList"></div></div>'
   };
 
-  const data = details[widgetType];
-  if (!data) return;
-
-  title.innerHTML = `<i class="fas ${data.icon}"></i> ${data.title}`;
-  content.innerHTML = data.html;
+  title.innerHTML = '<i class="fas fa-chart-pie"></i> ' + ({
+    'kpi-tenants': 'Detalle de Empresas',
+    'kpi-users': 'Detalle de Usuarios',
+    'kpi-health': 'Salud del Sistema',
+    'services': 'Estado de Servicios',
+    'calendar': 'Todos los Eventos',
+    'heatmap': 'Estadísticas de Actividad'
+  }[widgetType] || 'Detalle');
+  content.innerHTML = staticHtml[widgetType] || loading;
   modal.classList.add('active');
 
-  // Populate real data
   if (widgetType === 'kpi-tenants') {
     fetchTenantsCount().then(count => {
       const el = document.getElementById('detailTenantCount');
-      if (el) el.textContent = count.toLocaleString();
+      if (el) el.textContent = Number(count || 0).toLocaleString();
     });
   }
   if (widgetType === 'kpi-users') {
     const el = document.getElementById('detailUserCount');
-    if (el) el.textContent = realUserCount.toLocaleString();
+    if (el) el.textContent = Number(realUserCount || 0).toLocaleString();
   }
-
   if (widgetType === 'calendar') renderAllEvents();
+  if (widgetType === 'kpi-health' || widgetType === 'services') {
+    content.innerHTML = loading;
+    fetch('/api/system/health', { headers: auth })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo consultar /api/system/health');
+        const services = Array.isArray(data.services) ? data.services : [];
+        const metrics = data.metrics || {};
+        content.innerHTML = `
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-heartbeat"></i></div><div class="detail-label">Estado general</div><div class="detail-value" style="color:${data.overall === 'healthy' ? 'var(--green)' : 'var(--yellow)'};font-size:14px;">${esc(data.overall || 'desconocido')}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-building"></i></div><div class="detail-label">Tenants</div><div class="detail-value">${Number(metrics.tenants || 0).toLocaleString()}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-users"></i></div><div class="detail-label">Usuarios</div><div class="detail-value">${Number(metrics.usuarios || 0).toLocaleString()}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-file-invoice"></i></div><div class="detail-label">Facturas</div><div class="detail-value">${Number(metrics.facturas || 0).toLocaleString()}</div></div>
+          <div class="detail-card full"><div class="detail-label">Servicios (medidos ahora)</div>
+            <div class="detail-list">${services.map(s => `<div class="detail-list-item"><span>${esc(s.name)}</span><span style="color:${s.status === 'up' ? 'var(--green)' : s.status === 'unknown' ? 'var(--gray)' : 'var(--yellow)'};">● ${esc(s.status)}${s.latency != null ? ' · ' + esc(s.latency) + ' ms' : ''}</span></div>`).join('') || '<div class="detail-list-item"><span>Sin servicios reportados</span></div>'}</div>
+          </div>`;
+      })
+      .catch(err => {
+        content.innerHTML = `<div style="padding:16px;color:var(--red);font-size:13px;"><i class="fas fa-triangle-exclamation"></i> ${esc(err.message)}</div>`;
+      });
+  }
+  if (widgetType === 'heatmap') {
+    content.innerHTML = loading;
+    fetch('/api/health')
+      .then(async res => {
+        const h = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(h.error || 'No se pudo consultar /api/health');
+        content.innerHTML = `
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-server"></i></div><div class="detail-label">API</div><div class="detail-value" style="font-size:14px;color:${h.status === 'ok' ? 'var(--green)' : 'var(--yellow)'};">${esc(h.status || 'desconocido')}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-database"></i></div><div class="detail-label">Supabase</div><div class="detail-value" style="font-size:14px;">${h.supabase_configured ? 'Configurado' : 'No configurado'}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-key"></i></div><div class="detail-label">JWT</div><div class="detail-value" style="font-size:14px;">${h.jwt_configured ? 'Configurado' : 'No configurado'}</div></div>
+          <div class="detail-card"><div class="detail-icon"><i class="fas fa-clock"></i></div><div class="detail-label">Hora del servidor</div><div class="detail-value" style="font-size:13px;">${h.timestamp ? esc(new Date(h.timestamp).toLocaleString('es-HN')) : '—'}</div></div>`;
+      })
+      .catch(err => {
+        content.innerHTML = `<div style="padding:16px;color:var(--red);font-size:13px;"><i class="fas fa-triangle-exclamation"></i> ${esc(err.message)}</div>`;
+      });
+  }
 }
 
 function renderAllEvents() {
