@@ -17,7 +17,7 @@
     <meta name="twitter:image" content="https://portal-pilot.vercel.app/img/iconos/robot_logo.png">
     <link rel="canonical" href="https://portal-pilot.vercel.app/download.html">
     <meta name="robots" content="index, follow">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Descarga Portal Pilot — Android, Web y más</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&family=Architects+Daughter&display=swap"
@@ -3310,6 +3310,16 @@
     }
 
     </style>
+
+  <!-- Mobile + Webapp (Portal Pilot) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04040a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Portal Pilot">
+  <link rel="apple-touch-icon" href="img/iconos/robot_logo.png">
+  <link rel="stylesheet" href="css/mobile.css">
 </head>
 
 <body>
@@ -5073,5 +5083,7 @@
         }
     })();
   </script>
+
+<script src="js/mobile.js" defer></script>
 </body>
 </html>

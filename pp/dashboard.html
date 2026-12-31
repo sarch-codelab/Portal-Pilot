@@ -8,7 +8,7 @@
 <head>
   <meta charset="UTF-8">
     <link rel="icon" type="image/png" href="../img/iconos/robot_logo.png">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Dashboard — Portal Pilot</title>
 
   <link
@@ -282,6 +282,16 @@
         .robot-logo-page img { width: min(70vw, 320px); }
     }
   </style>
+
+  <!-- Mobile + Webapp (Portal Pilot) -->
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#04040a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Portal Pilot">
+  <link rel="apple-touch-icon" href="../img/iconos/robot_logo.png">
+  <link rel="stylesheet" href="../css/mobile.css">
 </head>
 
 <body>
@@ -964,6 +974,8 @@
     })();
     </script>
   <script src="../js/global-banner.js"></script>
+
+<script src="../js/mobile.js" defer></script>
 </body>
 
 </html>

@@ -1,0 +1,27 @@
+{
+  "name": "Portal Pilot — ERP y POS en la nube",
+  "short_name": "Portal Pilot",
+  "description": "ERP comercial, POS, facturación electrónica SAR e IA para negocios en Honduras.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#04040a",
+  "theme_color": "#04040a",
+  "icons": [
+    {
+      "src": "img/iconos/robot_logo.png",
+      "sizes": "1064x1176",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/iconos/workspace-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

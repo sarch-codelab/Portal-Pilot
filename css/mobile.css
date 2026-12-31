@@ -1,0 +1,333 @@
+/* ============================================================
+   Portal Pilot — capa compartida para teléfono y webapp instalada.
+   Se carga después del CSS de cada página. Solo aplica ajustes
+   seguros que no cambian el diseño de escritorio.
+   ============================================================ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
+}
+
+a,
+button,
+input,
+select,
+textarea,
+label,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+a,
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: rgba(139, 92, 246, 0.25);
+}
+
+/* En pantallas táctiles no se muestra el cursor personalizado */
+@media (hover: none), (pointer: coarse) {
+  #cursor-dot,
+  #cursor-ring,
+  #cursor-glow,
+  #smooth-cursor {
+    display: none !important;
+  }
+}
+
+/* Tablas anchas: el JS las envuelve en .pp-table-scroll */
+.pp-table-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.pp-table-scroll:focus-visible {
+  outline: 2px solid var(--accent, #8b5cf6);
+  outline-offset: 2px;
+}
+
+.pp-table-scroll > table {
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.pp-table-scroll > table.pp-table-wide {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Impresión: la tabla siempre completa, sin scroll interno */
+@media print {
+  .pp-table-scroll {
+    overflow: visible !important;
+    display: table !important;
+    width: 100% !important;
+  }
+  .pp-table-scroll > table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+}
+
+/* Tabletas y teléfonos */
+@media (max-width: 900px) {
+  /* Evita que las columnas crezcan por el contenido (tablas anchas, topbars) */
+  .dashboard,
+  .pp-dashboard {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .dashboard > *,
+  .pp-dashboard > * {
+    min-width: 0;
+  }
+
+  .main-content,
+  .main-column {
+    min-width: 0 !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .main-column {
+    width: 100%;
+  }
+
+  .topbar-search {
+    display: none !important;
+  }
+
+  .pagination,
+  .pagination-btns,
+  .tabs-nav,
+  .pp-tabs,
+  .pp-toolbar,
+  .filters,
+  .filter-bar {
+    flex-wrap: wrap;
+  }
+
+  .pagination-btns {
+    max-width: 100%;
+  }
+
+  .topbar,
+  .pp-topbar {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .sidebar,
+  .pp-sidebar {
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    max-width: 86vw;
+  }
+
+  .modal,
+  .pp-modal,
+  .modal-content,
+  .modal-box,
+  .dialog,
+  [role="dialog"] {
+    max-width: calc(100vw - 24px) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Evita el zoom automático de iOS al enfocar campos */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar,
+  .pp-topbar {
+    height: auto !important;
+    min-height: 56px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: 8px;
+  }
+
+  .topbar-left,
+  .topbar-right,
+  .pp-topbar-title,
+  .topbar-title {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .topbar-left {
+    flex-wrap: wrap;
+  }
+
+  /* El botón de menú dentro de la barra superior no debe salir de pantalla */
+  .topbar .toggle-btn,
+  .pp-topbar .toggle-btn {
+    position: static !important;
+    transform: none !important;
+    right: auto !important;
+    width: 40px !important;
+    height: 40px !important;
+    flex-shrink: 0;
+  }
+
+  .main-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .topbar-title,
+  .pp-topbar-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pp-page-header {
+    padding: 16px;
+    align-items: flex-start;
+  }
+
+  .pp-content {
+    padding: 16px !important;
+  }
+
+  .pp-grid,
+  .pp-grid-2,
+  .pp-grid-3,
+  .pp-grid-4 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .pp-toolbar,
+  .filters,
+  .filter-bar,
+  .tabs,
+  .pp-tabs {
+    flex-wrap: wrap;
+  }
+
+  .pp-input,
+  .pp-select,
+  .pp-textarea {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .modal,
+  .pp-modal,
+  .modal-content,
+  .modal-box,
+  .dialog,
+  [role="dialog"] {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pp-mobile-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pp-nav-link,
+  .pp-sidebar .sidebar-link {
+    min-height: 44px;
+  }
+
+  .pp-btn,
+  .btn {
+    min-height: 40px;
+    white-space: normal;
+  }
+
+  .pagination-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  iframe,
+  embed,
+  object {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .pp-card {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  .pp-page-title {
+    overflow-wrap: anywhere;
+  }
+
+  .pp-page-title {
+    font-size: clamp(22px, 7vw, 28px);
+  }
+
+  .pp-actions,
+  .pp-form-actions,
+  .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .pp-actions > .pp-btn,
+  .pp-form-actions > .pp-btn,
+  .modal-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
+/* Webapp instalada (standalone) */
+@media (display-mode: standalone) {
+  .pp-topbar,
+  .topbar {
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .pp-sidebar,
+  .sidebar {
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+}
